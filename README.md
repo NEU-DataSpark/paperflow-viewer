@@ -66,7 +66,7 @@ docker run --rm -v /path/to/study:/study:ro -v "$PWD/site:/output" paperflow-vie
 
 The folder mounted at `/study` is the root of the study (it has `STUDY.yaml`). The container may start before a study is attached: the site then says so and fills in when the study appears. Modes: `serve` (default) and `build`; any other command is run as given.
 
-The Paperflow CLI is not on npm yet, so the image builds it from its repository. Pin it for a reproducible image: `docker build --build-arg PAPERFLOW_REF=<tag-or-commit> -t paperflow-viewer .`.
+The image builds the Paperflow CLI from its repository rather than from npm, so it can follow a commit that is not released yet. Pin it for a reproducible image: `docker build --build-arg PAPERFLOW_REF=<tag-or-commit> -t paperflow-viewer .`.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |

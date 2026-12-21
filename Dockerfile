@@ -6,7 +6,7 @@
 #   docker run --rm -v /path/to/study:/study:ro -v "$PWD/site:/output" paperflow-viewer build   # write a static snapshot to ./site and exit
 ARG NODE_VERSION=24
 
-# --- The Paperflow CLI, built from its repository. It is not on npm yet, so pin PAPERFLOW_REF to a tag or a commit for a reproducible image.
+# --- The Paperflow CLI, built from its repository rather than npm, so the image can follow an unreleased commit. Pin PAPERFLOW_REF to a tag or a commit for a reproducible image.
 FROM node:${NODE_VERSION}-slim AS cli
 ARG PAPERFLOW_REPO=https://github.com/NEU-DataSpark/paperflow.git
 ARG PAPERFLOW_REF=main

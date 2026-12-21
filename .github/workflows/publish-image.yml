@@ -2,7 +2,7 @@
 #   ghcr.io/neu-dataspark/paperflow-viewer:edge     latest main
 #   ghcr.io/neu-dataspark/paperflow-viewer:sha-...  every main build
 #   ghcr.io/neu-dataspark/paperflow-viewer:1.2.3, 1.2, latest   a tag v1.2.3
-# The image builds the Paperflow CLI from its repository (it is not on npm yet). PAPERFLOW_REF pins that build to a commit; change it
+# The image builds the Paperflow CLI from its repository, not from npm, so it can follow an unreleased commit. PAPERFLOW_REF pins that build to a commit; change it
 # deliberately when the viewer should follow a newer CLI.
 name: Publish image
 
