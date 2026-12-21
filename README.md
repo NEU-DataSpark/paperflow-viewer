@@ -6,16 +6,18 @@ The site follows the study. While it runs, it watches the attached folder with t
 
 ## Pages
 
-The left menu has one first-level entry per stage of the research cycle:
+The home page is the map. The left menu has one first-level entry per stage of the research cycle:
 
 | Menu | What it shows |
 | --- | --- |
-| Overview | Title and purpose, validation and hash status, the interactive lineage graph, the stage of each hypothesis, recorded verdicts, issues |
+| Map (home) | The whole study as a graph you can drag: where each hypothesis stands, the questions it is split into, what is missing, how the parts depend on each other. Click a node to open its page in a new tab |
+| Overview | Title and purpose, validation and hash status, the stage of each hypothesis, recorded verdicts, issues |
 | Sources | One page per source: type, verification, stored copy, the hypotheses it is the basis of |
-| Hypotheses | One page per hypothesis: statement, prediction, verdict, decision rule with each test drawn against the data now in its product, basis with quotes, links, changes |
-| Data | One page per dataset: method, parameters, manifest, tables with a preview |
+| Hypotheses | One page per hypothesis: statement, prediction, verdict, its questions, decision rule with each test (and the question it answers) drawn against the data now in its product, basis with quotes, links, changes |
+| Questions | A table of every question (what it asks, its approach, the data it needs, the products that answer it) and one page per question |
+| Data | One page per dataset: the questions that need it, what it is derived from, method, parameters, manifest, tables with a preview |
 | Rules | One page per rule: definitions, parameters, the products that use it |
-| Products | One page per product: status, limits, bar charts of the measure columns, a sortable data table with an in-browser hash check, lineage, columns |
+| Products | One page per product: status, the questions it answers (and a note when it joins several), limits, bar charts of the measure columns, a sortable data table with an in-browser hash check, lineage, columns |
 | Verdicts | Every recorded verdict with who judged it and the decision rule |
 | Report | The report sections, with numbers read from the product cells and a table that lists each of them |
 
@@ -23,9 +25,9 @@ The study is read with the Paperflow CLI (`ls`, `get`, `status`, `validate`, `ve
 
 ## What the viewer draws itself
 
-The study keeps only records: sources, data, products, hypotheses, the report. Everything below is drawn by the viewer from those records and kept in the site, never in the study.
+The study keeps only records: sources, hypotheses, questions, data, products, the report. Everything below is drawn by the viewer from those records and kept in the site, never in the study.
 
-- **Lineage graph.** Sources, hypotheses (coloured by recorded verdict), data, products and report sections as one SVG. Hover or focus a node to light up everything it depends on and everything that depends on it; select it to open its page.
+- **The map.** Sources, hypotheses (coloured by recorded verdict), questions, data, products and report sections as one graph on a canvas. A hypothesis leads to its questions, a question to the data it needs, data to the data derived from it and to the products built from it; a dashed line joins a question to each product that answers it, so a product that answers several questions visibly joins them. Drag a node to move it, drag the background to pan, scroll to zoom. Hover or focus a node to light up everything it depends on and everything that depends on it and to see where it stands. Click it, or press Enter, to open its page in a new tab. Each hypothesis shows a stage track (questions, rule, data, products, verdict, report, done) with its next skill, as `paperflow status` reports them; any object with a validation issue, a stale or unfinished product or a hash mismatch carries a gap label. The panel beside the map lists the same by stage. Moved nodes are remembered in this browser only (local storage, per study), and "Reset layout" puts them back; the study is never written to.
 - **Numbers and citations in the report.** Hover or focus a number to see the recorded value, its row and column, its product and status, and the `paperflow trace` command. A citation shows what the study records about the source.
 - **Decision rules.** Each test of a frozen rule is drawn as a number line with the observed value and the threshold. Each test is read alone; the viewer does not combine tests into a verdict, and the verdict shown is the recorded one.
 - **Products.** A table product gets a bar chart for each measure column and a table that sorts by column. The page carries the data file, and the browser hashes it and compares with the recorded `sha256` (it needs https or localhost).

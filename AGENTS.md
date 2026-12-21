@@ -6,17 +6,18 @@ Everything in this repository is in English: docs, code, comments and commit mes
 
 ## What it is
 
-A Docker image that attaches to a Paperflow study (mounted at `/study`) and serves it as an Astro and Starlight site. In `serve` mode it runs the Astro dev server and follows the study: the content loader watches the folder through the Vite watcher and reads the study again after a change. The viewer must not change what the study says: it arranges what the records say and never computes a product or judges a verdict. It does draw: the lineage graph, charts, decision-rule gauges and popovers are made here from the records and never written back to the study. A drawing shows recorded values as they are; one test of a rule may be read against its product for display, but tests are never combined into a verdict. A change to a command's output belongs in `NEU-DataSpark/paperflow`.
+A Docker image that attaches to a Paperflow study (mounted at `/study`) and serves it as an Astro and Starlight site. In `serve` mode it runs the Astro dev server and follows the study: the content loader watches the folder through the Vite watcher and reads the study again after a change. The viewer must not change what the study says: it arranges what the records say and never computes a product or judges a verdict. It does draw: the study map, charts, decision-rule gauges and popovers are made here from the records and never written back to the study. A drawing shows recorded values as they are; one test of a rule may be read against its product for display, but tests are never combined into a verdict. A change to a command's output belongs in `NEU-DataSpark/paperflow`.
 
 ## Layout
 
 | Path | Purpose |
 | --- | --- |
 | `src/study/load.ts` | Reads the study through the Paperflow CLI (`--json`) and a few plain files. Never throws: a missing or broken study is a state (`empty`, `error`) |
-| `src/study/pages.ts` | Turns the read study into pages (Markdown with a little HTML). The sections of the menu are `SECTIONS`; study text is always escaped |
+| `src/study/pages.ts` | Turns the read study into pages (Markdown with a little HTML). The sections of the menu are `SECTIONS`; the home page `index` is the map (`template: splash`, its HTML has no blank lines) and `overview` holds the tables; study text is always escaped |
 | `src/study/format.ts` | Display helpers: number formats, CSV, escaping |
-| `src/derive/` | Pure functions from the read study to drawings: `graph.ts` (lineage SVG), `rules.ts` (a rule test read against its product, and its gauge), `charts.ts` (bar charts), `text.ts` (text measuring). They use classes, not colours, and give the same bytes for the same study. Tested in `tests/derive.test.mjs` |
-| `public/viewer.js` | Client script, loaded on every page: lineage highlight, number popovers, sortable tables, in-browser hash check. No dependencies; it never changes a value |
+| `src/derive/` | Pure functions from the read study to drawings: `graph.ts` (nodes, edges, stage and gaps of each node, read from the records; the columns are source, hypothesis, question, dataset, product, section, and an `answers` edge joins a question to a product that answers it), `map.ts` (layout and the map SVG), `rules.ts` (a rule test read against its product, and its gauge), `charts.ts` (bar charts), `text.ts` (text measuring). They use classes, not colours, and give the same bytes for the same study. Tested in `tests/derive.test.mjs` |
+| `public/viewer.js` | Client script, loaded on every page: number popovers, sortable tables, in-browser hash check. No dependencies; it never changes a value |
+| `public/map.js` | Client script of the home page (the map): drag, pan, zoom, lineage highlight, inspector, positions kept in `localStorage`. No dependencies (plain SVG, so the text stays real text and every node is a link); it never changes a value or writes to the study |
 | `src/loaders/study.ts` | Astro content loader for the `docs` collection; watches the study and syncs on change |
 | `src/content.config.ts`, `astro.config.mjs` | The collection and the Starlight sidebar. Every sidebar slug must have a page in every state, or Starlight fails (`messagePage` covers the states without a study) |
 | `src/styles/viewer.css` | Badges, notes and figures |
@@ -26,7 +27,7 @@ A Docker image that attaches to a Paperflow study (mounted at `/study`) and serv
 | `scripts/check-registry-neutrality.mjs` | Copy of the guard used in the other Paperflow repositories |
 | `.gitea/workflows/sync-main.yml` | NAS to GitHub, `main` only. Needs the secret `GH_SYNC_TOKEN` |
 
-Notes: pass `--no-registry` to `paperflow validate`, because the study may be mounted read-only and a write under `.paperflow/` would also trigger the watcher. A loader entry needs `rendered` (from `renderMarkdown`) and a `filePath` under `src/content/docs/`, or Starlight shows an empty page or fails to build the sidebar. Aside syntax (`:::note`) does not work in loader pages; use `note()` in `pages.ts`.
+Notes: pass `--no-registry` to `paperflow validate`, because the study may be mounted read-only and a write under `.paperflow/` would also trigger the watcher. A loader entry needs `rendered` (from `renderMarkdown`) and a `filePath` under `src/content/docs/`, or Starlight shows an empty page or fails to build the sidebar. Aside syntax (`:::note`) does not work in loader pages; use `note()` in `pages.ts`. The dev server reads the study again only when the study changes, not when these sources change: restart it after editing `src/study/` or `src/derive/`. Starlight adds a top margin between blocks of a page, so `viewer.css` resets it inside `.pf-map`.
 
 ## Commands
 
