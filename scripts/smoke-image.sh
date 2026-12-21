@@ -9,8 +9,14 @@ study="$(cd "${2:?usage: smoke-image.sh <image> <study-dir>}" && pwd)"
 port="${SMOKE_PORT:-18080}"
 out="$(mktemp -d)"
 name="pfv-smoke-$$"
-trap 'docker rm -f "$name" >/dev/null 2>&1 || true; rm -rf "$out"' EXIT
-# The container runs as an unprivileged user, whatever user owns the folder here.
+# The container runs as an unprivileged user, whatever user owns the folder here, so the files it writes into `$out` may not be removable from here.
+# Cleanup removes them through the image first and never fails: a failing EXIT trap would turn a passed smoke test into exit code 1.
+cleanup() {
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  docker run --rm -v "$out:/output" "$image" sh -c 'rm -rf /output/* /output/.[!.]*' >/dev/null 2>&1 || true
+  rm -rf "$out" 2>/dev/null || true
+}
+trap cleanup EXIT
 chmod 777 "$out"
 
 echo "== build mode"
@@ -19,6 +25,9 @@ for page in index.html report/index.html verdicts/index.html hypotheses/index.ht
   test -s "$out/$page" || { echo "missing in the built site: $page" >&2; exit 1; }
 done
 ls "$out"/hypotheses/h-*/index.html >/dev/null || { echo "no hypothesis page was built" >&2; exit 1; }
+# The study's papers are read with `paperflow paper ...`: a CLI without those commands builds no paper page and reports the paper as unreadable.
+ls "$out"/papers/*/index.html >/dev/null || { echo "no paper page was built" >&2; exit 1; }
+if grep -q "A paper cannot be read" "$out/papers/index.html"; then echo "a paper of the study cannot be read" >&2; exit 1; fi
 
 echo "== serve mode"
 docker run -d --name "$name" -p "$port:8080" -v "$study:/study:ro" "$image" >/dev/null

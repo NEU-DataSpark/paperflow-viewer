@@ -15,7 +15,7 @@ on:
 
 env:
   IMAGE: ghcr.io/neu-dataspark/paperflow-viewer
-  PAPERFLOW_REF: 9992aaa2ae8db6662d3681e493769bf5b08364fc
+  PAPERFLOW_REF: 99c7a5267a4aeff125fbdddc508d7adca80d6115
 
 permissions:
   contents: read
