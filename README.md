@@ -1,40 +1,69 @@
 # Paperflow Viewer
 
-Paperflow Viewer is a Docker container that attaches to a [Paperflow](https://github.com/NEU-DataSpark/paperflow) study and turns it into a static site, so the result page can be read in a browser without setting anything up. It is built with [Astro](https://astro.build).
+Paperflow Viewer is a Docker container that attaches to a [Paperflow](https://github.com/NEU-DataSpark/paperflow) study and shows it as a documentation site, so the study can be read in a browser without setting anything up. It is built with [Astro](https://astro.build) and [Starlight](https://starlight.astro.build).
 
-The page itself is written by `paperflow render`: overview, recorded verdicts, report with its numbers read from the products, sources, products and warnings. The viewer arranges nothing and judges nothing; it builds and serves the page. A study with errors is refused and no page is produced.
+The site follows the study. While it runs, it watches the attached folder with the Vite file watcher, reads the study again after a change, and the open page reloads. A hypothesis, dataset or product that is added, edited or removed shows up in the menu and on its page without a restart. The viewer arranges what the study records and judges nothing; every number comes from a product, and each page says where its content was read from.
+
+## Pages
+
+The left menu has one first-level entry per stage of the research cycle:
+
+| Menu | What it shows |
+| --- | --- |
+| Overview | Title and purpose, validation and hash status, the interactive lineage graph, the stage of each hypothesis, recorded verdicts, issues |
+| Sources | One page per source: type, verification, stored copy, the hypotheses it is the basis of |
+| Hypotheses | One page per hypothesis: statement, prediction, verdict, decision rule with each test drawn against the data now in its product, basis with quotes, links, changes |
+| Data | One page per dataset: method, parameters, manifest, tables with a preview |
+| Rules | One page per rule: definitions, parameters, the products that use it |
+| Products | One page per product: status, limits, bar charts of the measure columns, a sortable data table with an in-browser hash check, lineage, columns |
+| Verdicts | Every recorded verdict with who judged it and the decision rule |
+| Report | The report sections, with numbers read from the product cells and a table that lists each of them |
+
+The study is read with the Paperflow CLI (`ls`, `get`, `status`, `validate`, `verify`, all with `--json`) and a few plain files (`STUDY.yaml`, the report text, product tables). The viewer never writes to the study.
+
+## What the viewer draws itself
+
+The study keeps only records: sources, data, products, hypotheses, the report. Everything below is drawn by the viewer from those records and kept in the site, never in the study.
+
+- **Lineage graph.** Sources, hypotheses (coloured by recorded verdict), data, products and report sections as one SVG. Hover or focus a node to light up everything it depends on and everything that depends on it; select it to open its page.
+- **Numbers and citations in the report.** Hover or focus a number to see the recorded value, its row and column, its product and status, and the `paperflow trace` command. A citation shows what the study records about the source.
+- **Decision rules.** Each test of a frozen rule is drawn as a number line with the observed value and the threshold. Each test is read alone; the viewer does not combine tests into a verdict, and the verdict shown is the recorded one.
+- **Products.** A table product gets a bar chart for each measure column and a table that sorts by column. The page carries the data file, and the browser hashes it and compares with the recorded `sha256` (it needs https or localhost).
 
 ## Use
 
 The image is published to GitHub Container Registry as `ghcr.io/neu-dataspark/paperflow-viewer` (`edge` follows `main`, version tags `vX.Y.Z` give `X.Y.Z`, `X.Y` and `latest`).
 
 ```bash
-# Build the page from a study and serve it on http://localhost:8080
+# Serve the site on http://localhost:8080 and follow changes in the study
 docker run --rm -p 8080:8080 -v /path/to/study:/study:ro ghcr.io/neu-dataspark/paperflow-viewer:edge
 ```
+
+With the Paperflow CLI installed, `paperflow viewer [study-dir]` does the same in a throwaway Docker or Podman container: it pulls the image when it is missing, refreshes it when the last pull is more than a day old, and deletes the container (not the image) when you stop it. `paperflow viewer update`, `remove` and `status` manage the image.
 
 To build the image yourself:
 
 ```bash
 docker build -t paperflow-viewer .
 
-# Build the page from a study and serve it on http://localhost:8080
 docker run --rm -p 8080:8080 -v /path/to/study:/study:ro paperflow-viewer
 
-# Only write the static files (for GitHub Pages or any web server), then exit
+# Only write a static snapshot (for GitHub Pages or any web server), then exit. A snapshot does not follow the study.
 docker run --rm -v /path/to/study:/study:ro -v "$PWD/site:/output" paperflow-viewer build
 ```
 
-The folder mounted at `/study` is the root of the study (it has `STUDY.yaml`). Modes: `serve` (default), `build`, `render`; any other command is run as given.
+The folder mounted at `/study` is the root of the study (it has `STUDY.yaml`). The container may start before a study is attached: the site then says so and fills in when the study appears. Modes: `serve` (default) and `build`; any other command is run as given.
 
 The Paperflow CLI is not on npm yet, so the image builds it from its repository. Pin it for a reproducible image: `docker build --build-arg PAPERFLOW_REF=<tag-or-commit> -t paperflow-viewer .`.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `STUDY_DIR` | `/study` | Root of the study |
+| `PAPERFLOW_BIN` | `paperflow` | The Paperflow CLI. A `.mjs` file is run with Node |
 | `OUT_DIR` | `/output` | Where `build` writes the site |
 | `PORT` | `8080` | Port of `serve` |
 | `SITE_BASE` | `/` | Base path, for serving below a path |
+| `WATCH_POLL` | unset | Set to `1` to poll for changes, when a network mount or a container volume does not report them |
 
 ## Develop
 
@@ -42,9 +71,12 @@ Needs Node 22 or later, pnpm and a built Paperflow CLI.
 
 ```bash
 pnpm install
-STUDY_DIR=../paperflow-demo PAPERFLOW_BIN=../paperflow/dist/cli.mjs pnpm run build   # site in dist/
+STUDY_DIR=../paperflow-demo PAPERFLOW_BIN=../paperflow/dist/cli.mjs pnpm run dev     # http://localhost:4321, follows the study
+STUDY_DIR=../paperflow-demo PAPERFLOW_BIN=../paperflow/dist/cli.mjs pnpm run build   # snapshot in dist/
 pnpm run check && pnpm run typecheck && pnpm test
 ```
+
+The tests use a stand-in for the CLI, so they do not need Paperflow.
 
 ## License
 

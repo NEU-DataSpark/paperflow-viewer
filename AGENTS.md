@@ -6,17 +6,27 @@ Everything in this repository is in English: docs, code, comments and commit mes
 
 ## What it is
 
-A Docker image that attaches to a Paperflow study (mounted at `/study`) and serves or builds its result page. `scripts/render.mjs` runs `paperflow render`; `src/pages/index.html.ts` passes the rendered `index.html` through Astro unchanged. The viewer must not change what the study says: any change to the page content belongs in `NEU-DataSpark/paperflow` (`src/render.ts`).
+A Docker image that attaches to a Paperflow study (mounted at `/study`) and serves it as an Astro and Starlight site. In `serve` mode it runs the Astro dev server and follows the study: the content loader watches the folder through the Vite watcher and reads the study again after a change. The viewer must not change what the study says: it arranges what the records say and never computes a product or judges a verdict. It does draw: the lineage graph, charts, decision-rule gauges and popovers are made here from the records and never written back to the study. A drawing shows recorded values as they are; one test of a rule may be read against its product for display, but tests are never combined into a verdict. A change to a command's output belongs in `NEU-DataSpark/paperflow`.
 
 ## Layout
 
 | Path | Purpose |
 | --- | --- |
-| `scripts/render.mjs` | Runs the Paperflow CLI; exits 2 when no `STUDY.yaml`, 3 when the CLI cannot run, otherwise the CLI's exit code |
-| `src/pages/index.html.ts` | Astro endpoint that returns the rendered page |
-| `Dockerfile`, `docker/entrypoint.sh` | Image: builds the CLI from `PAPERFLOW_REPO` at `PAPERFLOW_REF`, modes `serve`, `build`, `render` |
+| `src/study/load.ts` | Reads the study through the Paperflow CLI (`--json`) and a few plain files. Never throws: a missing or broken study is a state (`empty`, `error`) |
+| `src/study/pages.ts` | Turns the read study into pages (Markdown with a little HTML). The sections of the menu are `SECTIONS`; study text is always escaped |
+| `src/study/format.ts` | Display helpers: number formats, CSV, escaping |
+| `src/derive/` | Pure functions from the read study to drawings: `graph.ts` (lineage SVG), `rules.ts` (a rule test read against its product, and its gauge), `charts.ts` (bar charts), `text.ts` (text measuring). They use classes, not colours, and give the same bytes for the same study. Tested in `tests/derive.test.mjs` |
+| `public/viewer.js` | Client script, loaded on every page: lineage highlight, number popovers, sortable tables, in-browser hash check. No dependencies; it never changes a value |
+| `src/loaders/study.ts` | Astro content loader for the `docs` collection; watches the study and syncs on change |
+| `src/content.config.ts`, `astro.config.mjs` | The collection and the Starlight sidebar. Every sidebar slug must have a page in every state, or Starlight fails (`messagePage` covers the states without a study) |
+| `src/styles/viewer.css` | Badges, notes and figures |
+| `Dockerfile`, `docker/entrypoint.sh` | Image: builds the CLI from `PAPERFLOW_REPO` at `PAPERFLOW_REF`, modes `serve` and `build` |
+| `tests/` | `node --test` with a stand-in CLI (`tests/helpers.mjs`); the `.ts` sources are imported directly, so they use only syntax that Node can strip (no parameter properties, no enums) |
+| `scripts/smoke-image.sh` | Runs a built image against a study in `build` and `serve` mode. `publish-image.yml` runs it against `paperflow-demo` before publishing; run it locally with `scripts/smoke-image.sh <image> <study-dir>` |
 | `scripts/check-registry-neutrality.mjs` | Copy of the guard used in the other Paperflow repositories |
 | `.gitea/workflows/sync-main.yml` | NAS to GitHub, `main` only. Needs the secret `GH_SYNC_TOKEN` |
+
+Notes: pass `--no-registry` to `paperflow validate`, because the study may be mounted read-only and a write under `.paperflow/` would also trigger the watcher. A loader entry needs `rendered` (from `renderMarkdown`) and a `filePath` under `src/content/docs/`, or Starlight shows an empty page or fails to build the sidebar. Aside syntax (`:::note`) does not work in loader pages; use `note()` in `pages.ts`.
 
 ## Commands
 
