@@ -1,0 +1,369 @@
+/* Verdict and status badges. The colours follow the study graph that Paperflow draws, so the same verdict has the same colour everywhere. */
+.pf-badge {
+  display: inline-block;
+  padding: 0 0.6em;
+  border: 1px solid #757575;
+  border-radius: 1em;
+  background: #f5f5f5;
+  color: #1b2a33;
+  font-size: var(--sl-text-sm);
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.pf-supported,
+.pf-valid,
+.pf-done,
+.pf-ok,
+.pf-hashes-ok,
+.pf-none-stale,
+.pf-registered {
+  background: #e8f5e9;
+  border-color: #2e7d32;
+}
+.pf-refuted,
+.pf-invalid,
+.pf-error,
+.pf-hash-mismatch,
+.pf-failed {
+  background: #ffebee;
+  border-color: #c62828;
+}
+.pf-mixed {
+  background: #f3e5f5;
+  border-color: #6a1b9a;
+}
+.pf-not_supported,
+.pf-not-supported,
+.pf-stale,
+.pf-warning,
+.pf-partial {
+  background: #fff3e0;
+  border-color: #ef6c00;
+}
+.pf-inconclusive,
+.pf-unverified,
+.pf-draft {
+  background: #fffde7;
+  border-color: #f9a825;
+}
+.pf-status,
+.pf-counts {
+  color: var(--sl-color-gray-2);
+}
+.pf-cell,
+.pf-cite {
+  padding: 0 0.2em;
+  border-bottom: 1px dotted var(--sl-color-gray-3);
+  background: var(--sl-color-gray-6);
+  font-variant-numeric: tabular-nums;
+  color: inherit;
+  text-decoration: none;
+}
+.pf-cite {
+  font-size: 0.9em;
+}
+.pf-cell:hover,
+.pf-cell:focus,
+.pf-cite:hover,
+.pf-cite:focus {
+  background: var(--sl-color-accent-low);
+  border-bottom-style: solid;
+}
+.pf-graph,
+.pf-figure {
+  overflow-x: auto;
+  background: var(--sl-color-bg);
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.25rem;
+  padding: 0.5rem;
+}
+.pf-graph svg,
+.pf-figure svg,
+.pf-figure img {
+  max-width: 100%;
+  height: auto;
+}
+.pf-figure {
+  margin: 1rem 0;
+}
+.pf-figure figcaption {
+  color: var(--sl-color-gray-3);
+  font-size: var(--sl-text-sm);
+}
+.pf-note {
+  margin: 0.75rem 0;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-left: 4px solid var(--sl-color-gray-3);
+  border-radius: 0.25rem;
+  background: var(--sl-color-gray-6);
+  font-size: var(--sl-text-sm);
+}
+.pf-note-caution {
+  border-left-color: #ef6c00;
+  background: color-mix(in srgb, #ef6c00 10%, var(--sl-color-bg));
+}
+.pf-note-danger {
+  border-left-color: #c62828;
+  background: color-mix(in srgb, #c62828 10%, var(--sl-color-bg));
+}
+
+/* Popover of a number or a citation (public/viewer.js). */
+.pf-pop {
+  position: absolute;
+  z-index: 100;
+  max-width: 24rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--sl-color-gray-4);
+  border-radius: 0.375rem;
+  background: var(--sl-color-bg-nav);
+  box-shadow: var(--sl-shadow-md);
+  font-size: var(--sl-text-sm);
+  line-height: 1.4;
+}
+.pf-pop code {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.85em;
+  word-break: break-all;
+}
+
+/* The lineage graph. It has classes, not colours: the theme decides. Verdict colours are the same as the badges. */
+/* The page with the graph gets a wider column, so the graph is readable without scrolling. */
+:root:has(.pf-graph) {
+  --sl-content-width: 76rem;
+}
+.pf-graph-svg {
+  min-width: 900px;
+  font-family: var(--sl-font);
+}
+.pf-graph-svg text {
+  fill: var(--sl-color-text);
+  font-size: 12px;
+}
+.pf-graph-svg .pf-col {
+  fill: var(--sl-color-gray-3);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+.pf-graph-svg .pf-edge {
+  fill: none;
+  stroke: var(--sl-color-gray-4);
+  stroke-width: 1.4;
+  transition: opacity 0.15s;
+}
+.pf-graph-svg .pf-node rect {
+  fill: var(--sl-color-bg);
+  stroke: var(--sl-color-gray-3);
+  stroke-width: 1.4;
+}
+.pf-graph-svg .pf-node {
+  cursor: pointer;
+  outline: none;
+  transition: opacity 0.15s;
+}
+.pf-graph-svg .pf-node:focus rect,
+.pf-graph-svg .pf-node:hover rect {
+  stroke-width: 2.6;
+}
+.pf-graph-svg .pf-node-stale rect {
+  stroke-dasharray: 5 3;
+}
+.pf-graph-svg .pf-node-id,
+.pf-graph-svg .pf-node-verdict {
+  font-size: 11px;
+  font-weight: 700;
+}
+.pf-graph-svg .pf-node-info {
+  fill: var(--sl-color-gray-3);
+  font-size: 10px;
+}
+/* While a node is lit, everything outside its lineage fades. */
+.pf-graph-svg.pf-lit .pf-node:not(.pf-hot),
+.pf-graph-svg.pf-lit .pf-edge:not(.pf-hot) {
+  opacity: 0.15;
+}
+.pf-graph-svg .pf-edge.pf-hot {
+  stroke: var(--sl-color-accent);
+  stroke-width: 2.2;
+}
+/* Verdict fills are pale in both themes, so the text in them is dark. */
+.pf-graph-svg .pf-v-supported rect,
+.pf-graph-svg .pf-legend.pf-v-supported rect {
+  fill: #e8f5e9;
+  stroke: #2e7d32;
+}
+.pf-graph-svg .pf-v-refuted rect,
+.pf-graph-svg .pf-legend.pf-v-refuted rect {
+  fill: #ffebee;
+  stroke: #c62828;
+}
+.pf-graph-svg .pf-v-mixed rect,
+.pf-graph-svg .pf-legend.pf-v-mixed rect {
+  fill: #f3e5f5;
+  stroke: #6a1b9a;
+}
+.pf-graph-svg .pf-v-not_supported rect,
+.pf-graph-svg .pf-legend.pf-v-not_supported rect {
+  fill: #fff3e0;
+  stroke: #ef6c00;
+}
+.pf-graph-svg .pf-v-inconclusive rect,
+.pf-graph-svg .pf-legend.pf-v-inconclusive rect {
+  fill: #fffde7;
+  stroke: #f9a825;
+}
+.pf-graph-svg .pf-v-untested rect,
+.pf-graph-svg .pf-legend.pf-v-untested rect {
+  fill: #f5f5f5;
+  stroke: #757575;
+}
+.pf-graph-svg .pf-node[class*="pf-v-"] text {
+  fill: #1a1a1a;
+}
+.pf-graph-svg .pf-legend text {
+  font-size: 11px;
+}
+
+/* Sortable tables. */
+.pf-tablewrap {
+  overflow-x: auto;
+  margin: 1rem 0;
+}
+.pf-sortable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--sl-text-sm);
+}
+.pf-sortable th,
+.pf-sortable td {
+  padding: 0.35rem 0.6rem;
+  border-bottom: 1px solid var(--sl-color-gray-5);
+  text-align: left;
+}
+.pf-sortable th {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+.pf-sortable th::after {
+  content: " ↕";
+  color: var(--sl-color-gray-4);
+}
+.pf-sortable th[aria-sort="ascending"]::after {
+  content: " ↑";
+  color: var(--sl-color-accent);
+}
+.pf-sortable th[aria-sort="descending"]::after {
+  content: " ↓";
+  color: var(--sl-color-accent);
+}
+.pf-sortable td.pf-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Charts drawn from a product table. */
+.pf-charts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.pf-charts .pf-figure {
+  margin: 0;
+}
+.pf-chart text {
+  fill: var(--sl-color-text);
+  font-size: 12px;
+}
+.pf-chart .pf-bar {
+  fill: var(--sl-color-accent);
+}
+
+/* Decision-rule tests read against the data. */
+.pf-tests {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0.75rem 0;
+}
+.pf-test {
+  padding: 0.5rem 0.8rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-left: 4px solid var(--sl-color-gray-3);
+  border-radius: 0.25rem;
+}
+.pf-test-met {
+  border-left-color: #1565c0;
+}
+.pf-test-unmet {
+  border-left-style: dashed;
+}
+.pf-test-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+.pf-badge.pf-met,
+.pf-chip.pf-met {
+  background: color-mix(in srgb, #1565c0 16%, var(--sl-color-bg));
+  border-color: #1565c0;
+}
+.pf-badge.pf-unmet,
+.pf-chip.pf-unmet {
+  background: var(--sl-color-gray-6);
+  border-style: dashed;
+}
+.pf-chip {
+  display: inline-block;
+  padding: 0 0.5em;
+  border: 1px solid #757575;
+  border-radius: 0.25em;
+  font-size: var(--sl-text-sm);
+}
+.pf-aside {
+  color: var(--sl-color-gray-3);
+  font-size: var(--sl-text-sm);
+}
+.pf-gauge .pf-axis {
+  stroke: var(--sl-color-gray-3);
+  stroke-width: 2;
+}
+.pf-gauge .pf-zone {
+  fill: color-mix(in srgb, #1565c0 18%, transparent);
+}
+.pf-gauge .pf-threshold {
+  stroke: var(--sl-color-text);
+  stroke-width: 2;
+}
+.pf-gauge .pf-tick {
+  fill: var(--sl-color-gray-3);
+  font-size: 10px;
+}
+.pf-gauge .pf-value {
+  fill: var(--sl-color-gray-3);
+  stroke: var(--sl-color-bg);
+  stroke-width: 1.5;
+}
+.pf-gauge .pf-value.pf-met {
+  fill: #1565c0;
+}
+.pf-gauge .pf-value.pf-unmet {
+  fill: var(--sl-color-bg);
+  stroke: var(--sl-color-text);
+}
+
+/* Hash check of a data file in the browser. */
+.pf-verify {
+  color: var(--sl-color-gray-3);
+  font-size: var(--sl-text-sm);
+}
+.pf-verified .pf-verify-result {
+  color: #2e7d32;
+  font-weight: 700;
+}
+.pf-mismatch .pf-verify-result {
+  color: #c62828;
+  font-weight: 700;
+}

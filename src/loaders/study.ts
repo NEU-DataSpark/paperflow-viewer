@@ -1,0 +1,87 @@
+import { resolve, sep } from "node:path"
+
+import type { Loader } from "astro/loaders"
+
+import { loadStudy } from "../study/load.ts"
+import { buildPages } from "../study/pages.ts"
+
+export interface StudyLoaderOptions {
+  /** Root of the study (has STUDY.yaml). It may change while the site runs. */
+  studyDir: string
+  /** The Paperflow CLI. */
+  bin: string
+}
+
+/** Paths inside the study that change without the study changing, or that Paperflow itself writes. Watching them would loop. */
+const IGNORED = ["/.git/", "/.paperflow/", "/node_modules/", "/__pycache__/"]
+
+/**
+ * Fills the docs collection with one page per object of the mounted study.
+ * While the dev server runs it watches the study folder and reads it again after a change, so objects that are added, edited or removed show up without a restart.
+ */
+export function studyLoader(options: StudyLoaderOptions): Loader {
+  const root = resolve(options.studyDir)
+  return {
+    name: "paperflow-study",
+    async load(context) {
+      const { store, logger, watcher, config } = context
+      let running = false
+      let again = false
+
+      const sync = async () => {
+        const started = Date.now()
+        const state = await loadStudy({ studyDir: root, bin: options.bin })
+        const pages = await buildPages(state, config.base)
+        const seen = new Set<string>()
+        for (const page of pages) {
+          const data = await context.parseData({
+            id: page.id,
+            data: { title: page.title, description: page.description, sidebar: { order: page.order, label: page.label }, tableOfContents: page.template === "splash" ? false : undefined, template: page.template },
+          })
+          seen.add(page.id)
+          // Starlight reads the rendered HTML and its headings; the body is kept for tools that read the collection.
+          const digest = context.generateDigest(`${JSON.stringify(data)}\n${page.body}`)
+          const existing = store.get(page.id)
+          if (existing?.digest === digest && existing.rendered) continue
+          store.set({ id: page.id, data, body: page.body, filePath: `src/content/docs/${page.id}.md`, rendered: await context.renderMarkdown(page.body), digest })
+        }
+        for (const id of store.keys()) if (!seen.has(id)) store.delete(id)
+        logger.info(`${state.state === "ok" ? `read ${state.model.objects.length} objects` : state.state} in ${Date.now() - started} ms`)
+      }
+
+      /** One read at a time; a change that arrives while reading is picked up by one more read afterwards. */
+      const schedule = async () => {
+        if (running) {
+          again = true
+          return
+        }
+        running = true
+        try {
+          do {
+            again = false
+            await sync()
+          } while (again)
+        } catch (error) {
+          logger.error(`could not read the study: ${(error as Error).message}`)
+        } finally {
+          running = false
+        }
+      }
+
+      await schedule()
+
+      if (watcher) {
+        let timer: NodeJS.Timeout | undefined
+        watcher.add(root)
+        watcher.on("all", (_event, path) => {
+          const full = resolve(path)
+          if (full !== root && !full.startsWith(root + sep)) return
+          if (IGNORED.some((part) => `${full}/`.includes(part))) return
+          clearTimeout(timer)
+          timer = setTimeout(() => void schedule(), 250)
+        })
+        logger.info(`watching ${root}`)
+      }
+    },
+  }
+}

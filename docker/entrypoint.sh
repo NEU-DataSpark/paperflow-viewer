@@ -1,24 +1,25 @@
 #!/bin/sh
 # Modes:
-#   serve   (default) render the mounted study, build the site into OUT_DIR and serve it on PORT
-#   build   render the mounted study and write the static site into OUT_DIR, then exit
-#   render  only write the presentation page into RENDER_DIR
+#   serve   (default) serve the site on PORT and follow the mounted study: a change in it shows up in the open page
+#   build   write a static snapshot of the mounted study into OUT_DIR, then exit
 # Anything else is run as a command (for example `sh`).
+# Set WATCH_POLL=1 when changes are not noticed (some network mounts and container volumes do not report them).
 set -eu
 cd /app
 mode="${1:-serve}"
 case "$mode" in
   serve)
-    node scripts/render.mjs
-    node_modules/.bin/astro build
-    exec node_modules/.bin/astro preview --host 0.0.0.0 --port "${PORT:-8080}"
+    export NODE_ENV=development
+    exec node_modules/.bin/astro dev --host 0.0.0.0 --port "${PORT:-8080}"
     ;;
   build)
-    node scripts/render.mjs
+    # Astro moves files from its work folder into the output folder with rename(), which fails across devices, so a mounted OUT_DIR is filled by a copy.
+    target="${OUT_DIR:-/output}"
+    export NODE_ENV=production OUT_DIR=/tmp/site
+    rm -rf /tmp/site
     node_modules/.bin/astro build
-    ;;
-  render)
-    node scripts/render.mjs
+    mkdir -p "$target"
+    cp -R /tmp/site/. "$target"/
     ;;
   *)
     exec "$@"
