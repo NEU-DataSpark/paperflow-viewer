@@ -1,9 +1,31 @@
+import starlight from "@astrojs/starlight"
 import { defineConfig } from "astro/config"
 
-// The site is one page: the presentation page that `paperflow render` writes for the mounted study (see src/pages/index.html.ts).
-// SITE_BASE lets the output be served below a path, for example GitHub Pages.
+// The site is written from the Paperflow study mounted at STUDY_DIR (see src/loaders/study.ts) and follows it while the dev server runs.
+// SITE_BASE lets the output be served below a path, for example GitHub Pages. WATCH_POLL=1 polls for changes, which a network mount or a container volume may need.
 export default defineConfig({
   base: process.env.SITE_BASE ?? "/",
   outDir: process.env.OUT_DIR ?? "dist",
-  build: { format: "file" },
+  devToolbar: { enabled: false },
+  vite: { server: { watch: process.env.WATCH_POLL ? { usePolling: true, interval: 500 } : undefined } },
+  integrations: [
+    starlight({
+      title: "Paperflow Viewer",
+      description: "Read a Paperflow study: sources, hypotheses, data, rules, products, verdicts and the report.",
+      customCss: ["./src/styles/viewer.css"],
+      head: ["viewer", "map"].map((name) => ({ tag: "script", attrs: { src: `${(process.env.SITE_BASE ?? "/").replace(/\/$/, "")}/${name}.js`, defer: true } })),
+      pagination: false,
+      sidebar: [
+        { label: "Map", slug: "index" },
+        { label: "Overview", slug: "overview" },
+        { label: "Sources", collapsed: true, items: [{ autogenerate: { directory: "sources" } }] },
+        { label: "Hypotheses", collapsed: true, items: [{ autogenerate: { directory: "hypotheses" } }] },
+        { label: "Data", collapsed: true, items: [{ autogenerate: { directory: "data" } }] },
+        { label: "Rules", collapsed: true, items: [{ autogenerate: { directory: "rules" } }] },
+        { label: "Products", collapsed: true, items: [{ autogenerate: { directory: "products" } }] },
+        { label: "Verdicts", slug: "verdicts" },
+        { label: "Report", slug: "report" },
+      ],
+    }),
+  ],
 })

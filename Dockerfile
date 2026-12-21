@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
 #
-# Paperflow Viewer: attach it to a Paperflow study and read the result page.
+# Paperflow Viewer: attach it to a Paperflow study and read it in a browser.
 #   docker build -t paperflow-viewer .
-#   docker run --rm -p 8080:8080 -v /path/to/study:/study:ro paperflow-viewer          # build the page, then serve it
-#   docker run --rm -v /path/to/study:/study:ro -v "$PWD/site:/output" paperflow-viewer build   # write the static files to ./site and exit
+#   docker run --rm -p 8080:8080 -v /path/to/study:/study:ro paperflow-viewer          # serve the site and follow changes in the study
+#   docker run --rm -v /path/to/study:/study:ro -v "$PWD/site:/output" paperflow-viewer build   # write a static snapshot to ./site and exit
 ARG NODE_VERSION=24
 
 # --- The Paperflow CLI, built from its repository. It is not on npm yet, so pin PAPERFLOW_REF to a tag or a commit for a reproducible image.
@@ -27,9 +27,7 @@ RUN pnpm install --frozen-lockfile --prod
 
 # --- The runtime image.
 FROM node:${NODE_VERSION}-slim
-ENV NODE_ENV=production \
-  STUDY_DIR=/study \
-  RENDER_DIR=/tmp/render \
+ENV STUDY_DIR=/study \
   OUT_DIR=/output \
   PAPERFLOW_BIN=/usr/local/bin/paperflow \
   PORT=8080

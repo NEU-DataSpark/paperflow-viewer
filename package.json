@@ -2,13 +2,12 @@
   "name": "@neu-dataspark/paperflow-viewer",
   "version": "0.0.1",
   "private": true,
-  "description": "Static site generator, built with Astro, that renders a Paperflow study mounted into a container",
+  "description": "Starlight site that shows a Paperflow study mounted into a container and follows it while it changes",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "render": "node ./scripts/render.mjs",
-    "dev": "pnpm run render && astro dev --host 0.0.0.0 --port ${PORT:-4321}",
-    "build": "pnpm run render && astro build",
+    "dev": "astro dev --host 0.0.0.0 --port ${PORT:-4321}",
+    "build": "astro build",
     "preview": "astro preview --host 0.0.0.0 --port ${PORT:-4321}",
     "astro": "astro",
     "check": "vp check",
@@ -17,7 +16,9 @@
     "test": "node --test \"tests/*.test.mjs\""
   },
   "dependencies": {
-    "astro": "^7.3.8"
+    "@astrojs/starlight": "^0.42.11",
+    "astro": "^7.3.8",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
