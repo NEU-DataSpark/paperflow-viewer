@@ -11,7 +11,7 @@ export default defineConfig({
   integrations: [
     starlight({
       title: "Paperflow Viewer",
-      description: "Read a Paperflow study: sources, hypotheses, data, rules, products, verdicts and the report.",
+      description: "Read a Paperflow study: sources, hypotheses, questions, data, rules, products, verdicts and the report.",
       customCss: ["./src/styles/viewer.css"],
       head: ["viewer", "map"].map((name) => ({ tag: "script", attrs: { src: `${(process.env.SITE_BASE ?? "/").replace(/\/$/, "")}/${name}.js`, defer: true } })),
       pagination: false,
@@ -20,6 +20,7 @@ export default defineConfig({
         { label: "Overview", slug: "overview" },
         { label: "Sources", collapsed: true, items: [{ autogenerate: { directory: "sources" } }] },
         { label: "Hypotheses", collapsed: true, items: [{ autogenerate: { directory: "hypotheses" } }] },
+        { label: "Questions", collapsed: true, items: [{ autogenerate: { directory: "questions" } }] },
         { label: "Data", collapsed: true, items: [{ autogenerate: { directory: "data" } }] },
         { label: "Rules", collapsed: true, items: [{ autogenerate: { directory: "rules" } }] },
         { label: "Products", collapsed: true, items: [{ autogenerate: { directory: "products" } }] },
