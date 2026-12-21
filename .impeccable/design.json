@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-21T19:40:00Z",
+  "title": "Design System: Paperflow Viewer",
+  "extensions": {
+    "colorMeta": {
+      "lineage-dark": { "role": "primary", "displayName": "Lineage Blue (dark)", "canonical": "oklch(0.8 0.13 250)" },
+      "lineage-light": { "role": "primary", "displayName": "Lineage Blue (light)", "canonical": "oklch(0.5 0.19 255)" },
+      "supported": { "role": "verdict", "displayName": "Supported", "canonical": "oklch(0.74 0.14 150)" },
+      "refuted": { "role": "verdict", "displayName": "Refuted", "canonical": "oklch(0.74 0.14 25)" },
+      "mixed": { "role": "verdict", "displayName": "Mixed", "canonical": "oklch(0.74 0.14 310)" },
+      "not-supported": { "role": "verdict", "displayName": "Not supported", "canonical": "oklch(0.74 0.14 55)" },
+      "inconclusive": { "role": "verdict", "displayName": "Inconclusive", "canonical": "oklch(0.74 0.14 95)" }
+    },
+    "shadows": [{ "name": "held-card", "value": "drop-shadow(0 6px 10px oklch(0 0 0 / 0.3))", "purpose": "Only the card being dragged." }],
+    "motion": [
+      { "name": "ease-out-expo", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "State changes, the arrival of the map, the inspector fade." },
+      { "name": "line-flow", "value": "0.9s linear infinite, stroke-dashoffset to -16", "purpose": "Lit lineage lines run from what a card reads to what reads it." },
+      { "name": "view-glide", "value": "380ms, 1 - 2^(-10t)", "purpose": "Pan and zoom to a card, to the matches, or back to the layout." }
+    ],
+    "breakpoints": [{ "name": "narrow", "value": "760px" }]
+  },
+  "components": [
+    {
+      "name": "Filter chip",
+      "kind": "chip",
+      "refersTo": "filter-chip",
+      "description": "Narrows the map to what needs work; pressed uses the accent.",
+      "html": "<button class=\"ds-chip\" aria-pressed=\"false\">Has gaps <b>4</b></button>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; gap: .4em; height: 2rem; padding: 0 .75rem; border: 1px solid hsl(224, 7%, 36%); border-radius: 999px; background: transparent; color: hsl(224, 6%, 77%); font: inherit; font-size: .875rem; cursor: pointer; } .ds-chip:hover { background: hsl(224, 14%, 16%); border-color: hsl(224, 6%, 56%); } .ds-chip:focus-visible { outline: 2px solid hsl(224, 100%, 60%); outline-offset: 2px; } .ds-chip[aria-pressed=\"true\"] { border-color: hsl(224, 100%, 60%); background: hsl(224, 54%, 20%); color: #fff; } .ds-chip b { font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Find box",
+      "kind": "input",
+      "refersTo": "find-box",
+      "description": "Searches ids, titles, verdicts, next skills and gaps; F focuses it.",
+      "html": "<div class=\"ds-find\"><span class=\"ds-ph\">Find a record, a gap or a next step</span><kbd>F</kbd></div>",
+      "css": ".ds-find { display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 18rem; height: 2.25rem; padding: 0 .5rem 0 .7rem; border: 1px solid hsl(224, 7%, 36%); border-radius: 8px; background: hsl(224, 10%, 10%); color: hsl(224, 6%, 56%); font-size: .875rem; } .ds-find kbd { padding: 0 .35rem; border: 1px solid hsl(224, 7%, 36%); border-radius: 5px; font: inherit; font-size: .75rem; line-height: 1.4rem; }"
+    },
+    {
+      "name": "Gap pill",
+      "kind": "chip",
+      "refersTo": "gap-pill",
+      "description": "Says a record has a gap; amber for a warning, red for an error.",
+      "html": "<span class=\"ds-gap\">warning</span>",
+      "css": ".ds-gap { display: inline-block; height: 17px; padding: 0 7px; border: 1.2px solid oklch(0.74 0.14 55); border-radius: 999px; background: oklch(0.3 0.055 55); color: oklch(0.96 0.015 55); font-size: 11px; font-weight: 600; line-height: 15px; }"
+    },
+    {
+      "name": "Record card",
+      "kind": "card",
+      "refersTo": "card-record",
+      "description": "A question, dataset, product or source on the map.",
+      "html": "<div class=\"ds-card\"><b>Q-001</b><span>Integer counterexample search</span><small>data D-001 · answered by P-001</small></div>",
+      "css": ".ds-card { display: grid; gap: 4px; width: 232px; height: 88px; box-sizing: border-box; padding: 10px 12px; border: 1.5px solid hsl(224, 6%, 56%); border-radius: 10px; background: hsl(224, 10%, 10%); color: hsl(224, 6%, 77%); font-size: 12px; } .ds-card b { font-size: 11px; } .ds-card span { font-weight: 600; } .ds-card small { align-self: end; color: hsl(224, 7%, 56%); font-size: 11px; } .ds-card:hover { border-width: 3px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Working Chart Table",
+    "overview": "The map is a chart table: a large flat surface where the whole study lies in view, courses are plotted as lines, and each card is a marker you can pick up, pin, or follow.",
+    "keyCharacteristics": [
+      "Flat surfaces, borders for structure, one shadow only for a card held in the hand.",
+      "Verdict hue on the card, gap tone on the border, accent only for selection and lineage.",
+      "Three levels of detail on every card (far, middle, close), crossfaded.",
+      "Everything on the map is real text and a real link, so keyboard and screen readers reach every card.",
+      "Desktop first on a wide screen; tablet and phone stay usable."
+    ],
+    "rules": [
+      { "name": "The Fact Rule", "body": "A color appears only because the records say something: a verdict, a gap, a stale product, a lineage. Nothing is tinted for taste.", "section": "colors" },
+      { "name": "The Border Speaks Rule", "body": "A gap takes the card's border (amber for a warning or a stale product, red for an error or a hash mismatch), so it is visible at every zoom level; the verdict keeps the fill.", "section": "colors" },
+      { "name": "The One Lift Rule", "body": "Only a card in the hand is lifted. Hover and selection change the border, never the elevation.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do keep every card a real link with real text, and give every pointer action a keyboard route.",
+      "Do let a gap take the border and the verdict take the fill, in the OKLCH ladder.",
+      "Do turn all motion off under prefers-reduced-motion."
+    ],
+    "donts": [
+      "Don't compute a verdict, combine rule tests, or invent a recommendation.",
+      "Don't add a second shadow or a glow on hover or selection.",
+      "Don't take / or Ctrl+K on the map; Starlight's site search owns them."
+    ]
+  }
+}

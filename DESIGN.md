@@ -1,0 +1,177 @@
+---
+name: Paperflow Viewer
+description: The progress-and-relations map of a Paperflow study, drawn from its records and never judging them.
+colors:
+  canvas-dark: "hsl(224, 10%, 10%)"
+  panel-dark: "hsl(224, 14%, 16%)"
+  text-dark: "hsl(224, 6%, 77%)"
+  canvas-light: "hsl(0, 0%, 100%)"
+  panel-light: "hsl(224, 19%, 97%)"
+  text-light: "hsl(224, 10%, 23%)"
+  accent: "hsl(224, 100%, 60%)"
+  lineage-dark: "oklch(0.8 0.13 250)"
+  lineage-light: "oklch(0.5 0.19 255)"
+  supported: "oklch(0.74 0.14 150)"
+  refuted: "oklch(0.74 0.14 25)"
+  mixed: "oklch(0.74 0.14 310)"
+  not-supported: "oklch(0.74 0.14 55)"
+  inconclusive: "oklch(0.74 0.14 95)"
+typography:
+  far-id:
+    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    fontSize: "16px"
+    fontWeight: 800
+  far-title:
+    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    fontSize: "15px"
+    fontWeight: 650
+  card-title:
+    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    fontSize: "12px"
+    fontWeight: 600
+  card-info:
+    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    fontSize: "11px"
+    fontWeight: 400
+  panel-body:
+    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    lineHeight: 1.45
+rounded:
+  card: "10px"
+  panel: "12px"
+  control: "8px"
+  pill: "999px"
+spacing:
+  card-pad: "12px"
+  column-gap: "60px"
+  row-gap: "16px"
+  panel-gap: "0.55rem"
+components:
+  card-hypothesis:
+    rounded: "{rounded.card}"
+    padding: "12px"
+    height: "142px"
+    width: "248px"
+  card-record:
+    rounded: "{rounded.card}"
+    padding: "12px"
+    height: "88px"
+  gap-pill:
+    rounded: "{rounded.pill}"
+    height: "17px"
+  filter-chip:
+    rounded: "{rounded.pill}"
+    height: "2rem"
+    padding: "0 0.75rem"
+  find-box:
+    rounded: "{rounded.control}"
+    height: "2.25rem"
+    backgroundColor: "{colors.canvas-dark}"
+  map-panel:
+    rounded: "{rounded.panel}"
+    backgroundColor: "{colors.panel-dark}"
+---
+
+# Design System: Paperflow Viewer
+
+## Overview
+
+**Creative North Star: "The Working Chart Table"**
+
+The map is a chart table: a large flat surface where the whole study lies in view, courses are plotted as lines, and each card is a marker you can pick up, pin, or follow. It is a tool used with a pencil in hand, not a page to be admired, which is why the Viewer is deliberately not styled as a solemn scientific publication. (The name and wording are proposed from `PRODUCT.md` and the choices made while building; they are not yet confirmed by the owner.)
+
+The system is Starlight's own neutral palette and system font, with one added layer: verdict hues in OKLCH, a lightness ladder per theme, and semantic zoom so a card says only what is readable at the current scale. Color means a recorded fact (a verdict, a gap, a lineage); it is never decoration. Motion shows cause: lines run from what a card reads to what reads it, a ring marks where the view went.
+
+**Key Characteristics:**
+- Flat surfaces, borders for structure, one shadow only for a card held in the hand.
+- Verdict hue on the card, gap tone on the border, accent only for selection and lineage.
+- Three levels of detail on every card (far, middle, close), crossfaded.
+- Everything on the map is real text and a real link, so keyboard and screen readers reach every card.
+- Desktop first on a wide screen; tablet and phone stay usable.
+
+## Colors
+
+A neutral blue-gray ground from Starlight, with a verdict palette that shares one lightness ladder so every hue reads alike.
+
+### Primary
+- **Lineage Blue** (`oklch(0.8 0.13 250)` dark, `oklch(0.5 0.19 255)` light): the ring of a matched or pinned card, the lit lineage lines, the current stage segment, the viewport box on the minimap. Starlight's own accent (`hsl(224, 100%, 60%)` dark) is used for focus rings and pressed chips.
+
+### Verdict hues
+One hue per recorded verdict, applied through the same four steps (card tint, line, ink, muted ink):
+- **Supported** hue 150, **Refuted** hue 25, **Mixed** hue 310, **Not supported** hue 55, **Inconclusive** hue 95. Untested has no tint and keeps the plain card.
+- Dark theme: tint `oklch(0.30 0.055 H)`, line `oklch(0.74 0.14 H)`, ink `oklch(0.96 0.015 H)`, muted ink `oklch(0.83 0.045 H)`.
+- Light theme: tint `oklch(0.955 0.04 H)`, line `oklch(0.50 0.15 H)`, ink `oklch(0.22 0.03 H)`, muted ink `oklch(0.38 0.05 H)`.
+- Computed contrast of ink on tint is at least 11.9:1 and muted ink at least 8.0:1; a line against the canvas is at least 5.5:1.
+
+### Neutral
+- **Canvas** (`hsl(224, 10%, 10%)` dark, `#fff` light), **Panel** (`hsl(224, 14%, 16%)` dark, `hsl(224, 19%, 97%)` light) and the Starlight gray ramp carry the map ground, floating panels, borders and plain cards. Text is `hsl(224, 6%, 77%)` dark and `hsl(224, 10%, 23%)` light.
+
+### Named Rules
+**The Fact Rule.** A color appears only because the records say something: a verdict, a gap, a stale product, a lineage. Nothing is tinted for taste.
+**The Border Speaks Rule.** A gap takes the card's border (amber for a warning or a stale product, red for an error or a hash mismatch), so it is visible at every zoom level; the verdict keeps the fill.
+
+## Typography
+
+**Font:** the system UI stack that Starlight uses (`-apple-system, Segoe UI, Roboto, …`). No webfont is loaded; the map and the docs pages share it.
+
+### Hierarchy
+- **Far id / far title** (800 at 16px / 650 at 15px): the only text on a card when the whole study is in view.
+- **Card title** (600, 12px, two lines, three when the card has no info line): the name of a record.
+- **Card info** (400, 11px, muted ink): kind and status, stage, counts, and, close up, the first gap or a question's approach.
+- **Panel body** (0.875rem, line height 1.45): the inspector, the stage list, the gap list; tabular numerals on counts.
+
+Sizes inside the map are in SVG pixels and scale with zoom, which is why the far level uses larger type instead of shrinking the middle one.
+
+## Layout
+
+The map is six fixed columns, left to right: sources (184px), hypotheses (248px), questions (232px), data (204px), products (184px), report (244px), with 60px between columns and 16px between rows, each column centred on the tallest. Cards are 88px tall, hypothesis cards 142px, with 12px inner padding.
+
+Floating panels sit over the canvas: the title, status and find bar top left, the inspector and stage list on the right (23rem), zoom controls bottom right, the minimap bottom left (184 by 112px). The view fits the free area between them. Below 760px the panels stack under the map and the minimap is hidden.
+
+## Elevation & Depth
+
+Flat. Structure comes from 1px borders and tonal layering of canvas, panel and plain card.
+
+**Shadow Vocabulary:** one: `drop-shadow(0 6px 10px oklch(0 0 0 / 0.3))`, on the card currently held in a drag. The find results list uses Starlight's `--sl-shadow-md`.
+
+**The One Lift Rule.** Only a card in the hand is lifted. Hover and selection change the border, never the elevation.
+
+## Shapes
+
+Cards 10px, floating panels 12px, controls 8px, chips and gap pills fully round. Borders are 1.5px on cards, 2.2px when a gap takes the border, 3 to 3.5px for hover, focus and pinned. A stale product's border is dashed (`6 4`); a dashed line between a question and a product means the product answers it.
+
+## Components
+
+### Cards
+A white-in-light, panel-in-dark rectangle; a hypothesis card is tinted by verdict and carries a solid verdict chip, a seven-segment stage track (done solid, current in lineage blue, ahead outlined), the stage, the next skill and the counts of questions, data and products below it. Other cards carry id, title, a one-line info and a gap pill. States: hover and focus thicken the border, pinned and matched are ringed in lineage blue, non-matches fade to 0.16, outside the lit lineage 0.18.
+
+### Find
+A 2.25rem box with a magnifier icon, the `F` key hint, a live count and a clear button; below it filter chips (has gaps, stale, in progress; pressed uses the accent). The results list shows id, title and kind, and a second line with the reason when the id or title does not show it; matched words are underlined in lineage blue. Keyboard: ArrowUp/Down to move, Enter to pick, Escape to close, then clear.
+
+### Lineage lines
+Gray by default; for the focused card, the lines of what it reads from and what reads it turn lineage blue and run in the direction of the data. Dashed lines join a question to the product that answers it.
+
+### Inspector
+Kind and id, title, verdict and stage badges, downstream counts, next skill and reason, gaps, and buttons to the cards it comes from and feeds into. Changing the card fades the panel in over 220ms.
+
+### Minimap
+A 12px-radius panel with one rectangle per card, in verdict or gap color, and the viewport as a tinted box in lineage blue. Click or drag moves the view.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** keep every card a real link with real text, and give every pointer action a keyboard route (arrows to walk, Space to pin, Enter to open, F to find).
+- **Do** let a gap take the border and the verdict take the fill, in the OKLCH ladder above.
+- **Do** use exponential ease-out (`cubic-bezier(0.16, 1, 0.3, 1)`), 150 to 220ms for state changes, and one longer arrival (600ms, staggered by column) when the page opens.
+- **Do** turn all motion off under `prefers-reduced-motion`.
+- **Do** show recorded values as they are, and say where a value comes from.
+
+### Don't:
+- **Don't** compute a verdict, combine rule tests, or invent a recommendation; the Viewer arranges the records and judges nothing.
+- **Don't** add a decorative color, gradient text, glass or a side stripe on a card; a full border or a tint says it.
+- **Don't** put a second shadow or a glow on hover or selection.
+- **Don't** replace SVG cards with canvas or WebGL; real text and links are part of the product.
+- **Don't** take `/` or `Ctrl+K` on the map; Starlight's site search owns them.
+- **Don't** write to the study or keep map state anywhere but this browser's local storage.
