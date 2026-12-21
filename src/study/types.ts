@@ -1,6 +1,6 @@
 // The shapes the viewer reads from `paperflow ... --json`. Only the fields the pages use are named; everything else is passed over.
 
-export type Kind = "source" | "hypothesis" | "dataset" | "rule" | "product" | "section"
+export type Kind = "source" | "hypothesis" | "question" | "dataset" | "rule" | "product" | "section"
 
 export interface Obj<T = Record<string, unknown>> {
   id: string
@@ -27,6 +27,8 @@ export interface Basis {
 
 export interface RuleTest {
   id: string
+  /** The question this test answers. */
+  question?: string
   product: string
   where?: Record<string, unknown>
   field: string
@@ -43,7 +45,6 @@ export interface HypothesisData {
   lifecycle?: string
   registered_at?: string
   basis?: Basis[]
-  data_needs?: string[]
   expects?: string[]
   report_slot?: string
   decision_rule?: {
@@ -51,12 +52,26 @@ export interface HypothesisData {
     frozen_at?: string
     frozen_by?: string
     frozen_sha256?: string
+    /** The questions the hypothesis is split into. Frozen with the rule. */
+    questions?: string[]
     tests?: RuleTest[]
     support_if?: unknown
     refute_if?: unknown
   }
   changes?: { date?: string; what?: string; why?: string; version?: number }[]
   verdict?: { status: string; judged_by?: string; judged_at?: string; evidence?: string[]; reasons?: string }
+}
+
+export interface QuestionData {
+  id: string
+  title: string
+  question?: string
+  hypothesis?: string
+  approach?: string
+  drafted_by?: string
+  status?: string
+  superseded_by?: string
+  data_needs?: string[]
 }
 
 export interface Column {
@@ -85,7 +100,8 @@ export interface DatasetData {
   id: string
   title: string
   status?: string
-  serves?: string[]
+  /** Datasets this one is derived from, for example the raw recordings two questions share. */
+  derived_from?: string[]
   method?: { protocol?: string; cites?: { source: string; role?: string }[]; collect?: string; params?: Record<string, unknown> }
   runs?: string
   collected_at?: string
@@ -111,6 +127,7 @@ export interface ProductEnvelope {
   title: string
   question?: string
   tests?: string[]
+  answers?: string[]
   inputs?: { ref: string; sha256?: string }[]
   rules?: { name: string; version?: number }[]
   code?: { path?: string; commit?: string }
@@ -125,7 +142,7 @@ export interface ProductEnvelope {
 }
 
 export interface ProductData {
-  declared?: { id: string; kind?: string; status?: string; inputs?: string[]; rules?: string[]; tests?: string[] }
+  declared?: { id: string; kind?: string; status?: string; inputs?: string[]; rules?: string[]; tests?: string[]; answers?: string[] }
   envelope?: ProductEnvelope
 }
 

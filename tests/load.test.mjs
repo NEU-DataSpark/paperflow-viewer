@@ -24,7 +24,7 @@ await test("a study is read through the CLI and its report text is attached", as
   const state = await loadStudy(fixture())
   assert.equal(state.state, "ok")
   assert.equal(state.model.info.title, "Demo study")
-  assert.equal(state.model.objects.length, 6)
+  assert.equal(state.model.objects.length, 9)
   assert.equal(state.model.issues.length, 1)
   assert.equal(state.model.report.title, "Report of the demo")
   assert.match(state.model.report.text.get("text.md#r-1"), /\{\{cell:P-001#integer@n\}\}/)

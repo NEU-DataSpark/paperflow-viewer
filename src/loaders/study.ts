@@ -36,7 +36,13 @@ export function studyLoader(options: StudyLoaderOptions): Loader {
         for (const page of pages) {
           const data = await context.parseData({
             id: page.id,
-            data: { title: page.title, description: page.description, sidebar: { order: page.order, label: page.label }, tableOfContents: page.template === "splash" ? false : undefined, template: page.template },
+            data: {
+              title: page.title,
+              description: page.description,
+              sidebar: { order: page.order, label: page.label },
+              tableOfContents: page.template === "splash" ? false : undefined,
+              template: page.template,
+            },
           })
           seen.add(page.id)
           // Starlight reads the rendered HTML and its headings; the body is kept for tools that read the collection.

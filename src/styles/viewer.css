@@ -128,102 +128,909 @@
   word-break: break-all;
 }
 
-/* The lineage graph. It has classes, not colours: the theme decides. Verdict colours are the same as the badges. */
-/* The page with the graph gets a wider column, so the graph is readable without scrolling. */
-:root:has(.pf-graph) {
-  --sl-content-width: 76rem;
+/* The study map (home page, public/map.js). It has classes, not colours: the theme decides.
+   Colours are OKLCH tokens, one lightness ladder per theme and one hue per recorded verdict, so a verdict has the same colour on a card, a badge and a gap. */
+:root:has(.pf-map) .content-panel:not(:has(.pf-map)),
+:root:has(.pf-map) footer {
+  display: none;
 }
-.pf-graph-svg {
-  min-width: 900px;
+:root:has(.pf-map) .content-panel,
+:root:has(.pf-map) .main-pane,
+:root:has(.pf-map) main {
+  padding: 0;
+  margin: 0;
+  max-width: none;
+}
+/* Starlight puts a margin between the blocks of a page; the map lays itself out. */
+:where(.pf-map *) {
+  margin-top: 0;
+}
+.pf-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.pf-map {
+  --pf-side-w: 23rem;
+  --pf-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Dark theme (Starlight's default): deep tints, light ink. */
+  --pf-bg-l: 0.3;
+  --pf-bg-c: 0.055;
+  --pf-line-l: 0.74;
+  --pf-line-c: 0.14;
+  --pf-ink-l: 0.96;
+  --pf-ink-c: 0.015;
+  --pf-ink2-l: 0.83;
+  --pf-ink2-c: 0.045;
+  --pf-hot: oklch(0.8 0.13 250);
+  --pf-seg-now: oklch(0.8 0.14 250);
+  /* What a card is made of when the verdict does not tint it. */
+  --c-bg: var(--sl-color-bg);
+  --c-line: var(--sl-color-gray-3);
+  --c-ink: var(--sl-color-text);
+  --c-ink2: var(--sl-color-gray-2);
+  line-height: 1.45;
+  position: fixed;
+  inset: var(--sl-nav-height) 0 0 0;
+  z-index: 1;
+  background: var(--sl-color-bg);
   font-family: var(--sl-font);
 }
-.pf-graph-svg text {
-  fill: var(--sl-color-text);
+:root[data-theme="light"] .pf-map {
+  --pf-bg-l: 0.955;
+  --pf-bg-c: 0.04;
+  --pf-line-l: 0.5;
+  --pf-line-c: 0.15;
+  --pf-ink-l: 0.22;
+  --pf-ink-c: 0.03;
+  --pf-ink2-l: 0.38;
+  --pf-ink2-c: 0.05;
+  --pf-hot: oklch(0.5 0.19 255);
+  --pf-seg-now: oklch(0.5 0.19 255);
+}
+/* A verdict gives a card its hue; a gap or a stale mark takes over the border. */
+.pf-v-supported {
+  --h: 150;
+}
+.pf-v-refuted {
+  --h: 25;
+}
+.pf-v-mixed {
+  --h: 310;
+}
+.pf-v-not_supported {
+  --h: 55;
+}
+.pf-v-inconclusive {
+  --h: 95;
+}
+.pf-gap {
+  --h: 55;
+}
+.pf-gap-bad {
+  --h: 25;
+}
+.pf-map-svg .pf-node[class*="pf-v-"]:not(.pf-v-untested),
+.pf-swatch[class*="pf-v-"]:not(.pf-v-untested),
+.pf-mm-node[class*="pf-v-"]:not(.pf-v-untested),
+.pf-map-svg .pf-gap {
+  --c-bg: oklch(var(--pf-bg-l) var(--pf-bg-c) var(--h));
+  --c-line: oklch(var(--pf-line-l) var(--pf-line-c) var(--h));
+  --c-ink: oklch(var(--pf-ink-l) var(--pf-ink-c) var(--h));
+  --c-ink2: oklch(var(--pf-ink2-l) var(--pf-ink2-c) var(--h));
+}
+.pf-map-canvas {
+  position: absolute;
+  inset: 0;
+}
+.pf-map-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.pf-dragging .pf-map-svg {
+  cursor: grabbing;
+}
+.pf-map-svg text {
+  fill: var(--c-ink);
   font-size: 12px;
 }
-.pf-graph-svg .pf-col {
+.pf-map-svg .pf-dot {
+  fill: var(--sl-color-gray-5);
+}
+.pf-map-svg .pf-col {
   fill: var(--sl-color-gray-3);
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.06em;
 }
-.pf-graph-svg .pf-edge {
+.pf-map-svg .pf-edge {
   fill: none;
   stroke: var(--sl-color-gray-4);
-  stroke-width: 1.4;
-  transition: opacity 0.15s;
+  stroke-width: 1.5;
+  transition:
+    opacity 0.2s,
+    stroke 0.2s;
 }
-.pf-graph-svg .pf-node rect {
-  fill: var(--sl-color-bg);
-  stroke: var(--sl-color-gray-3);
-  stroke-width: 1.4;
+/* A dashed line joins a question to a product that answers it. */
+.pf-map-svg .pf-edge-answers {
+  stroke-dasharray: 7 5;
 }
-.pf-graph-svg .pf-node {
+/* The lineage of the node under the pointer: the lines run, from what it reads to what reads it. */
+.pf-map-svg .pf-edge.pf-hot {
+  stroke: var(--pf-hot);
+  stroke-width: 2.4;
+  stroke-dasharray: 9 7;
+  animation: pf-flow 0.9s linear infinite;
+}
+.pf-map-svg .pf-edge-answers.pf-hot {
+  stroke-dasharray: 7 5;
+}
+@keyframes pf-flow {
+  to {
+    stroke-dashoffset: -16;
+  }
+}
+.pf-map-svg .pf-node {
   cursor: pointer;
   outline: none;
-  transition: opacity 0.15s;
+  transition: opacity 0.2s;
 }
-.pf-graph-svg .pf-node:focus rect,
-.pf-graph-svg .pf-node:hover rect {
-  stroke-width: 2.6;
+.pf-map-svg .pf-node > rect:first-of-type {
+  fill: var(--c-bg);
+  stroke: var(--c-line);
+  stroke-width: 1.5;
+  transition:
+    stroke-width 0.15s var(--pf-ease),
+    stroke 0.15s;
 }
-.pf-graph-svg .pf-node-stale rect {
-  stroke-dasharray: 5 3;
+/* A gap takes the border; so does a stale product, which is also dashed. */
+.pf-map-svg .pf-node.pf-t-warn > rect:first-of-type {
+  stroke: oklch(var(--pf-line-l) var(--pf-line-c) 55);
+  stroke-width: 2.2;
 }
-.pf-graph-svg .pf-node-id,
-.pf-graph-svg .pf-node-verdict {
+.pf-map-svg .pf-node.pf-t-bad > rect:first-of-type {
+  stroke: oklch(var(--pf-line-l) var(--pf-line-c) 25);
+  stroke-width: 2.2;
+}
+.pf-map-svg .pf-node-stale > rect:first-of-type {
+  stroke-dasharray: 6 4;
+}
+.pf-map-svg .pf-node:hover > rect:first-of-type {
+  stroke-width: 3;
+}
+.pf-map-svg .pf-node:focus-visible > rect:first-of-type,
+.pf-map-svg .pf-node.pf-pinned > rect:first-of-type {
+  stroke: var(--pf-hot);
+  stroke-width: 3.5;
+}
+/* A card in the hand is lifted: one tight shadow, and it is drawn above the rest. */
+.pf-map-svg .pf-node.pf-grabbed {
+  cursor: grabbing;
+  filter: drop-shadow(0 6px 10px oklch(0 0 0 / 0.3));
+}
+.pf-map-svg .pf-node-id,
+.pf-map-svg .pf-node-verdict,
+.pf-map-svg .pf-node-stage {
   font-size: 11px;
   font-weight: 700;
 }
-.pf-graph-svg .pf-node-info {
-  fill: var(--sl-color-gray-3);
-  font-size: 10px;
+.pf-map-svg .pf-node-stage {
+  font-size: 12px;
+}
+.pf-map-svg .pf-node-title {
+  font-weight: 600;
+}
+.pf-map-svg .pf-node-info,
+.pf-map-svg .pf-node-extra {
+  fill: var(--c-ink2);
+  font-size: 11px;
+}
+.pf-map-svg .pf-node-counts {
+  font-variant-numeric: tabular-nums;
+}
+/* Semantic zoom. Far: only the name and a mark for gaps, big enough to read with the whole study in view. Middle: the facts. Close: one more line. */
+.pf-map-svg .pf-d {
+  transition: opacity 0.2s;
+}
+.pf-map-svg .pf-d-far,
+.pf-map-svg .pf-d-near,
+.pf-map-svg .pf-seg {
+  pointer-events: none;
+}
+.pf-map-svg .pf-d-far,
+.pf-map-svg .pf-d-near {
+  opacity: 0;
+}
+.pf-map-svg.pf-lod-far .pf-d-far,
+.pf-map-svg.pf-lod-near .pf-d-near {
+  opacity: 1;
+}
+.pf-map-svg.pf-lod-far .pf-d-mid {
+  opacity: 0;
+}
+.pf-map-svg .pf-far-id {
+  font-size: 16px;
+  font-weight: 800;
+}
+.pf-map-svg .pf-far-verdict {
+  font-size: 13px;
+  font-weight: 700;
+}
+.pf-map-svg .pf-far-title {
+  font-size: 15px;
+  font-weight: 650;
+}
+.pf-map-svg .pf-far-dot {
+  fill: oklch(var(--pf-line-l) var(--pf-line-c) 55);
+}
+.pf-map-svg .pf-t-bad .pf-far-dot {
+  fill: oklch(var(--pf-line-l) var(--pf-line-c) 25);
 }
 /* While a node is lit, everything outside its lineage fades. */
-.pf-graph-svg.pf-lit .pf-node:not(.pf-hot),
-.pf-graph-svg.pf-lit .pf-edge:not(.pf-hot) {
+.pf-map-svg.pf-lit .pf-node:not(.pf-hot),
+.pf-map-svg.pf-lit .pf-edge:not(.pf-hot) {
+  opacity: 0.18;
+}
+/* While the search or a filter is on, what does not match fades, and what does is ringed. */
+.pf-map-svg.pf-finding .pf-node.pf-miss:not(.pf-hot) {
+  opacity: 0.16;
+}
+.pf-map-svg.pf-finding .pf-edge.pf-miss:not(.pf-hot) {
+  opacity: 0.1;
+}
+.pf-map-svg.pf-finding .pf-node.pf-match > rect:first-of-type {
+  stroke: var(--pf-hot);
+  stroke-width: 3;
+}
+.pf-map-svg .pf-node.pf-ping > rect:first-of-type {
+  animation: pf-ping 0.9s var(--pf-ease);
+}
+@keyframes pf-ping {
+  from {
+    stroke: var(--pf-hot);
+    stroke-width: 12;
+    stroke-opacity: 0.25;
+  }
+}
+/* The map assembles once when the page opens: columns arrive left to right, then the lines. public/map.js removes the class when it is done. */
+.pf-map-svg.pf-intro .pf-node {
+  animation: pf-in 0.6s var(--pf-ease) backwards;
+  animation-delay: calc(var(--i, 0) * 70ms + 60ms);
+}
+.pf-map-svg.pf-intro .pf-edge,
+.pf-map-svg.pf-intro .pf-col {
+  animation: pf-fade 0.7s ease-out backwards 0.4s;
+}
+@keyframes pf-in {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+  }
+}
+@keyframes pf-fade {
+  from {
+    opacity: 0;
+  }
+}
+/* Stage track of a hypothesis: finished, where it stands, still ahead. */
+.pf-map-svg .pf-seg {
+  stroke-width: 1.2;
+}
+.pf-map-svg .pf-seg-done {
+  fill: var(--c-ink);
+  stroke: var(--c-ink);
+}
+.pf-map-svg .pf-seg-now {
+  fill: var(--pf-seg-now);
+  stroke: var(--pf-seg-now);
+}
+.pf-map-svg .pf-seg-todo {
+  fill: none;
+  stroke: var(--c-ink2);
+}
+.pf-map-svg .pf-gap rect {
+  fill: var(--c-bg);
+  stroke: var(--c-line);
+  stroke-width: 1.2;
+}
+.pf-map-svg .pf-gap text {
+  fill: var(--c-ink);
+  font-size: 11px;
+  font-weight: 600;
+}
+/* The verdict of a hypothesis, solid. */
+.pf-map-svg .pf-vchip rect {
+  fill: var(--c-line);
+}
+.pf-map-svg .pf-vchip text {
+  fill: var(--c-bg);
+  font-size: 11px;
+  font-weight: 700;
+}
+.pf-swatch.pf-v-untested {
+  background: var(--sl-color-bg);
+  border-color: var(--sl-color-gray-3);
+}
+
+/* The panels float over the map. A border, no shadow. */
+.pf-map-bar,
+.pf-map-tools,
+.pf-map-side {
+  position: absolute;
+  z-index: 2;
+  background: var(--sl-color-bg-nav);
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 12px;
+  font-size: var(--sl-text-sm);
+}
+.pf-map-bar {
+  top: 12px;
+  left: 16px;
+  display: grid;
+  gap: 0.55rem;
+  width: min(46rem, calc(100% - var(--pf-side-w) - 48px));
+  padding: 0.6rem 0.9rem;
+}
+.pf-bar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1rem;
+}
+.pf-map-title {
+  color: var(--sl-color-white);
+  font-size: var(--sl-text-base);
+}
+.pf-map-bar .pf-status {
+  margin: 0;
+}
+/* Find: a search box, filters for what needs work, and a list of the matches. */
+.pf-find {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.pf-find-box {
+  display: flex;
+  flex: 1 1 18rem;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  height: 2.25rem;
+  padding: 0 0.5rem 0 0.7rem;
+  border: 1px solid var(--sl-color-gray-4);
+  border-radius: 8px;
+  background: var(--sl-color-bg);
+  color: var(--sl-color-gray-2);
+  transition:
+    border-color 0.15s,
+    outline-color 0.15s;
+}
+.pf-find-box:hover {
+  border-color: var(--sl-color-gray-3);
+}
+.pf-find-box:focus-within {
+  border-color: var(--sl-color-accent);
+  outline: 2px solid color-mix(in oklch, var(--sl-color-accent) 45%, transparent);
+  outline-offset: 1px;
+}
+.pf-icon {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pf-find-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--sl-color-white);
+  font: inherit;
+  outline: none;
+}
+.pf-find-input::placeholder {
+  color: var(--sl-color-gray-3);
+}
+.pf-find-input::selection {
+  background: color-mix(in oklch, var(--sl-color-accent) 40%, transparent);
+}
+.pf-kbd {
+  flex: none;
+  min-width: 1.4rem;
+  padding: 0 0.35rem;
+  border: 1px solid var(--sl-color-gray-4);
+  border-radius: 5px;
+  color: var(--sl-color-gray-3);
+  font: inherit;
+  font-size: var(--sl-text-xs);
+  line-height: 1.4rem;
+  text-align: center;
+}
+.pf-find:focus-within .pf-kbd,
+.pf-find.pf-on .pf-kbd {
+  display: none;
+}
+.pf-find-count {
+  flex: none;
+  color: var(--sl-color-gray-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pf-find-clear {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sl-color-gray-2);
+  cursor: pointer;
+}
+.pf-find-clear:hover {
+  background: var(--sl-color-gray-6);
+  color: var(--sl-color-white);
+}
+.pf-find-clear[hidden] {
+  display: none;
+}
+.pf-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.pf-fchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  height: 2rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--sl-color-gray-4);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sl-color-text);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+.pf-fchip:hover {
+  background: var(--sl-color-gray-6);
+  border-color: var(--sl-color-gray-3);
+}
+.pf-fchip[aria-pressed="true"] {
+  border-color: var(--sl-color-accent);
+  background: var(--sl-color-accent-low);
+  color: var(--sl-color-white);
+}
+.pf-fchip b {
+  color: var(--sl-color-gray-2);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.pf-find-list {
+  position: absolute;
+  top: calc(2.25rem + 6px);
+  left: 0;
+  z-index: 5;
+  width: min(100%, 30rem);
+  max-height: 18rem;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--sl-color-gray-4);
+  border-radius: 12px;
+  background: var(--sl-color-bg-nav);
+  box-shadow: var(--sl-shadow-md);
+}
+.pf-find-list[hidden] {
+  display: none;
+}
+.pf-find-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.pf-find-list li[aria-selected="true"],
+.pf-find-list li:hover {
+  background: var(--sl-color-accent-low);
+}
+.pf-find-list .pf-r-id {
+  flex: none;
+  min-width: 3.2rem;
+  color: var(--sl-color-white);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pf-find-list .pf-r-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pf-find-list li {
+  flex-wrap: wrap;
+}
+.pf-find-list .pf-r-why {
+  flex-basis: 100%;
+  padding-left: 3.8rem;
+  overflow: hidden;
+  color: var(--sl-color-gray-2);
+  font-size: var(--sl-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pf-find-list .pf-r-kind {
+  flex: none;
+  color: var(--sl-color-gray-3);
+  font-size: var(--sl-text-xs);
+}
+.pf-find-list mark {
+  background: transparent;
+  color: var(--sl-color-white);
+  font-weight: 800;
+  text-decoration: underline;
+  text-decoration-color: var(--pf-hot);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+.pf-find-empty {
+  padding: 0.5rem 0.6rem;
+  color: var(--sl-color-gray-3);
+}
+/* The whole study in one corner: a card each, and the part of it that is in view. */
+.pf-minimap {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 2;
+  width: 184px;
+  height: 112px;
+  overflow: hidden;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 12px;
+  background: var(--sl-color-bg-nav);
+  cursor: crosshair;
+  touch-action: none;
+}
+.pf-minimap svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pf-minimap .pf-mm-node {
+  fill: var(--c-line);
+  opacity: 0.85;
+}
+.pf-minimap .pf-mm-warn {
+  fill: oklch(var(--pf-line-l) var(--pf-line-c) 55);
+}
+.pf-minimap .pf-mm-bad {
+  fill: oklch(var(--pf-line-l) var(--pf-line-c) 25);
+}
+.pf-minimap .pf-mm-miss {
   opacity: 0.15;
 }
-.pf-graph-svg .pf-edge.pf-hot {
-  stroke: var(--sl-color-accent);
-  stroke-width: 2.2;
+.pf-minimap .pf-mm-view {
+  fill: color-mix(in oklch, var(--pf-hot) 14%, transparent);
+  stroke: var(--pf-hot);
+  stroke-width: 1.5;
 }
-/* Verdict fills are pale in both themes, so the text in them is dark. */
-.pf-graph-svg .pf-v-supported rect,
-.pf-graph-svg .pf-legend.pf-v-supported rect {
-  fill: #e8f5e9;
-  stroke: #2e7d32;
+.pf-map-tools {
+  bottom: 16px;
+  right: calc(var(--pf-side-w) + 32px);
+  display: flex;
+  gap: 2px;
+  padding: 4px;
 }
-.pf-graph-svg .pf-v-refuted rect,
-.pf-graph-svg .pf-legend.pf-v-refuted rect {
-  fill: #ffebee;
-  stroke: #c62828;
+.pf-side-collapsed .pf-map-tools {
+  right: 16px;
 }
-.pf-graph-svg .pf-v-mixed rect,
-.pf-graph-svg .pf-legend.pf-v-mixed rect {
-  fill: #f3e5f5;
-  stroke: #6a1b9a;
+.pf-map-tools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.25rem;
+  height: 2.25rem;
+  padding: 0 0.7rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sl-color-text);
+  font: inherit;
+  cursor: pointer;
 }
-.pf-graph-svg .pf-v-not_supported rect,
-.pf-graph-svg .pf-legend.pf-v-not_supported rect {
-  fill: #fff3e0;
-  stroke: #ef6c00;
+.pf-map-tools button:hover {
+  background: var(--sl-color-gray-6);
 }
-.pf-graph-svg .pf-v-inconclusive rect,
-.pf-graph-svg .pf-legend.pf-v-inconclusive rect {
-  fill: #fffde7;
-  stroke: #f9a825;
+.pf-map button:focus-visible,
+.pf-map summary:focus-visible,
+.pf-map a:focus-visible {
+  outline: 2px solid var(--sl-color-accent);
+  outline-offset: 2px;
 }
-.pf-graph-svg .pf-v-untested rect,
-.pf-graph-svg .pf-legend.pf-v-untested rect {
-  fill: #f5f5f5;
-  stroke: #757575;
+.pf-map-side {
+  top: 12px;
+  right: 16px;
+  bottom: 16px;
+  width: var(--pf-side-w);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
-.pf-graph-svg .pf-node[class*="pf-v-"] text {
-  fill: #1a1a1a;
+.pf-side-collapsed .pf-map-side {
+  bottom: auto;
+  width: auto;
 }
-.pf-graph-svg .pf-legend text {
-  font-size: 11px;
+.pf-side-toggle {
+  padding: 0.65rem 1rem;
+  border: 0;
+  border-bottom: 1px solid var(--sl-color-gray-5);
+  background: transparent;
+  color: var(--sl-color-white);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.pf-side-collapsed .pf-side-toggle {
+  border-bottom: 0;
+}
+.pf-side-collapsed .pf-side-body {
+  display: none;
+}
+.pf-side-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.25rem 1rem 1rem;
+}
+.pf-side-body .pf-aside {
+  margin: 0.6rem 0;
+}
+.pf-group {
+  margin-top: 0.6rem;
+  border-top: 1px solid var(--sl-color-gray-5);
+}
+.pf-group > summary {
+  padding: 0.55rem 0;
+  font-weight: 700;
+  color: var(--sl-color-white);
+  cursor: pointer;
+}
+.pf-count {
+  margin-left: 0.3em;
+  color: var(--sl-color-gray-3);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.pf-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pf-group li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.6rem;
+  padding: 0.45rem 0;
+  border-top: 1px solid var(--sl-color-gray-6);
+}
+.pf-locate {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sl-color-text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.pf-locate:hover {
+  color: var(--sl-color-accent-high);
+  text-decoration: underline;
+}
+.pf-li-id {
+  color: var(--sl-color-gray-3);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pf-open {
+  font-size: var(--sl-text-xs);
+  white-space: nowrap;
+}
+.pf-li-next,
+.pf-li-why,
+.pf-li-gap {
+  flex-basis: 100%;
+  color: var(--sl-color-gray-2);
+}
+.pf-li-why {
+  color: var(--sl-color-gray-3);
+}
+.pf-li-gap {
+  color: #ef6c00;
+  font-weight: 600;
+}
+.pf-legend-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.9rem;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+.pf-swatch {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  margin-right: 0.35em;
+  border: 1.5px solid;
+  border-radius: 3px;
+  vertical-align: -0.1em;
+}
+.pf-map-inspector {
+  flex: none;
+  max-height: 45%;
+  overflow-y: auto;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--sl-color-gray-5);
+}
+.pf-side-collapsed .pf-map-inspector {
+  display: none;
+}
+.pf-map-inspector .pf-aside {
+  margin: 0;
+}
+.pf-map-side p {
+  margin: 0;
+}
+.pf-ins-kind {
+  color: var(--sl-color-gray-3);
+  font-weight: 700;
+}
+.pf-ins-title {
+  margin: 0.1rem 0 0.4rem;
+  color: var(--sl-color-white);
+  font-size: var(--sl-text-base);
+  font-weight: 700;
+  line-height: 1.3;
+}
+.pf-ins-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.5rem;
+}
+.pf-ins-info {
+  color: var(--sl-color-gray-3);
+}
+.pf-ins-next {
+  margin-top: 0.5rem;
+  font-weight: 700;
+}
+.pf-ins-why {
+  color: var(--sl-color-gray-2);
+}
+.pf-ins-gaps {
+  margin: 0.5rem 0 0;
+  padding-left: 1.1rem;
+}
+.pf-ins-text {
+  margin: 0 0 0.4rem;
+  color: var(--sl-color-text);
+}
+.pf-ins-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.15rem 0.6rem;
+  margin: 0.5rem 0 0;
+}
+.pf-ins-facts dt {
+  color: var(--sl-color-gray-3);
+  font-weight: 700;
+}
+.pf-ins-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.pf-ins-rels {
+  margin: 0.6rem 0 0;
+}
+.pf-ins-rels dt {
+  margin-top: 0.4rem;
+  color: var(--sl-color-gray-3);
+  font-weight: 700;
+}
+.pf-ins-rels dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0.2rem 0 0;
+}
+.pf-rel {
+  max-width: 100%;
+  padding: 0.1rem 0.55rem;
+  overflow: hidden;
+  border: 1px solid var(--sl-color-gray-4);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sl-color-text);
+  font: inherit;
+  font-size: var(--sl-text-xs);
+  line-height: 1.6;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.pf-rel:hover {
+  background: var(--sl-color-accent-low);
+  border-color: var(--sl-color-accent);
+}
+.pf-rel b {
+  margin-right: 0.35em;
+  font-variant-numeric: tabular-nums;
+}
+.pf-ins-open {
+  display: inline-block;
+  margin-top: 0.6rem;
+  font-size: var(--sl-text-sm);
+}
+/* Narrow screens only need to stay usable: the panels stack under the map. */
+@media (max-width: 760px) {
+  .pf-map-bar {
+    width: calc(100% - 32px);
+  }
+  .pf-minimap {
+    display: none;
+  }
+  .pf-map-tools {
+    right: 16px;
+    bottom: calc(45% + 28px);
+  }
+  .pf-side-collapsed .pf-map-tools {
+    bottom: 76px;
+  }
+  .pf-side-collapsed .pf-map-side {
+    bottom: 16px;
+    left: auto;
+  }
+  .pf-map-side {
+    top: auto;
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+    width: auto;
+    max-height: 45%;
+  }
 }
 
 /* Sortable tables. */
@@ -281,6 +1088,21 @@
   fill: var(--sl-color-accent);
 }
 
+/* A question on its hypothesis, data and product pages: the question first, then how it will be answered. */
+.pf-question {
+  margin: 0.5rem 0 1rem;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-left: 4px solid var(--sl-color-gray-3);
+  border-radius: 0.25rem;
+}
+.pf-question p {
+  margin: 0.2rem 0;
+}
+.pf-test-question {
+  color: var(--sl-color-gray-2);
+  font-size: var(--sl-text-sm);
+}
 /* Decision-rule tests read against the data. */
 .pf-tests {
   display: grid;
@@ -366,4 +1188,13 @@
 .pf-mismatch .pf-verify-result {
   color: #c62828;
   font-weight: 700;
+}
+
+/* Reduced motion: the map is the same, it just does not move on its own. */
+@media (prefers-reduced-motion: reduce) {
+  .pf-map *,
+  .pf-map-svg * {
+    animation: none !important;
+    transition: none !important;
+  }
 }

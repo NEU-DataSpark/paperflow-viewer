@@ -8,7 +8,7 @@ import { drawMap, gapLabel, mapLegend, STAGES, stageName } from "../derive/map.t
 import { checkText, gauge, observe, whereText, type Observation } from "../derive/rules.ts"
 import { cell, esc, formatValue, parseCsv } from "./format.ts"
 import { insideStudy } from "./load.ts"
-import type { Column, DatasetData, HypothesisData, Kind, Obj, ProductData, ProductEnvelope, RuleData, RuleTest, SectionData, SourceData, StudyModel, StudyState } from "./types.ts"
+import type { Column, DatasetData, HypothesisData, Kind, Obj, ProductData, ProductEnvelope, QuestionData, RuleData, RuleTest, SectionData, SourceData, StudyModel, StudyState } from "./types.ts"
 
 // Turns what a study records into the pages of the site: Markdown with a little inline HTML. The pages arrange; they never judge or compute.
 
@@ -29,6 +29,7 @@ export interface Page {
 export const SECTIONS = [
   { dir: "sources", label: "Sources", kind: "source" },
   { dir: "hypotheses", label: "Hypotheses", kind: "hypothesis" },
+  { dir: "questions", label: "Questions", kind: "question" },
   { dir: "data", label: "Data", kind: "dataset" },
   { dir: "rules", label: "Rules", kind: "rule" },
   { dir: "products", label: "Products", kind: "product" },
@@ -46,6 +47,9 @@ const code = (text: unknown) => `\`${String(text).replace(/`/g, "'")}\``
 function json(value: unknown): string {
   return `\`\`\`json\n${JSON.stringify(value, null, 2)}\n\`\`\``
 }
+
+/** The questions a product answers, as declared and as recorded in its envelope. */
+const answersOf = (p: Obj<ProductData>): string[] => [...new Set([...(p.data.declared?.answers ?? []), ...(p.data.envelope?.answers ?? [])])].sort()
 
 /** A Markdown table. A cell is already escaped by the caller (`cell`) or holds Markdown on purpose. */
 function table(headers: readonly string[], rows: readonly (readonly string[])[]): string {
@@ -132,6 +136,23 @@ class Context {
     return { rows, byKey: new Map(rows.map((r) => [keys.map((k) => r[k] ?? "").join("|"), r])) }
   }
 
+  /** The questions of a hypothesis that are still asked, by ID. */
+  questionsOf(hypothesis: string): Obj<QuestionData>[] {
+    return this.of<QuestionData>("question")
+      .filter((q) => q.data.hypothesis === hypothesis && q.data.status !== "retired")
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  }
+
+  /** The products that answer a question. */
+  answeredBy(question: string): Obj<ProductData>[] {
+    return this.of<ProductData>("product").filter((p) => answersOf(p).includes(question))
+  }
+
+  /** The questions that need a dataset. */
+  neededBy(dataset: string): Obj<QuestionData>[] {
+    return this.of<QuestionData>("question").filter((q) => (q.data.data_needs ?? []).includes(dataset))
+  }
+
   staleReason(id: string): string | undefined {
     return this.model.stale.find((s) => s.id === id)?.reason
   }
@@ -166,7 +187,7 @@ function overview(ctx: Context): Page {
   const out: string[] = []
   if (model.info.purpose) out.push(esc(model.info.purpose), "")
   out.push(
-    `<p class="pf-counts">Study <code>${esc(model.info.name)}</code>: ${count(ctx.of("source").length, "source")}, ${count(hypotheses.length, "hypothesis", "hypotheses")}, ${count(ctx.of("dataset").length, "dataset")}, ${count(ctx.of("rule").length, "rule")}, ${count(ctx.of("product").length, "product")}, ${count(ctx.of("section").length, "report section")}.</p>`,
+    `<p class="pf-counts">Study <code>${esc(model.info.name)}</code>: ${count(ctx.of("source").length, "source")}, ${count(hypotheses.length, "hypothesis", "hypotheses")}, ${count(ctx.of("question").length, "question")}, ${count(ctx.of("dataset").length, "dataset")}, ${count(ctx.of("rule").length, "rule")}, ${count(ctx.of("product").length, "product")}, ${count(ctx.of("section").length, "report section")}.</p>`,
     "",
   )
   if (errors.length > 0) out.push(note("danger", `${count(errors.length, "error")} in the study.`, "The records below may be incomplete until these are fixed."), "")
@@ -175,7 +196,7 @@ function overview(ctx: Context): Page {
     "",
   )
 
-  out.push(`The [map](${ctx.url("")}) draws these records as one graph you can drag, with the stage of each hypothesis and what is missing.`, "")
+  out.push(`The [map](${ctx.url("")}) draws these records as one graph you can drag, with the stage of each hypothesis, the questions it is split into, and what is missing.`, "")
 
   out.push("## Where each hypothesis stands", "", "The stage is the earliest step of the research cycle that is not finished. It is read from the records and judges nothing.", "")
   out.push(
@@ -220,6 +241,12 @@ function overview(ctx: Context): Page {
 
 // --- Map ------------------------------------------------------------------------------------------------------------------------------------
 
+/** Drawn here, one stroke weight, so the search box needs no icon font. */
+const ICON = {
+  search: `<svg class="pf-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>`,
+  clear: `<svg class="pf-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>`,
+}
+
 /** The home page: the study as a map to drag around, with where each hypothesis stands beside it. Plain HTML without blank lines, so the Markdown processor leaves it alone. */
 function mapPage(ctx: Context): Page {
   const { model } = ctx
@@ -237,12 +264,11 @@ function mapPage(ctx: Context): Page {
   const warnings = model.issues.length - errors
   const base = { title: model.info.title, description: model.info.purpose, order: 0, template: "splash" as const }
 
-  if (data.nodes.length === 0)
-    return { id: "index", ...base, body: note("caution", "This study has no objects yet.", "The map fills in as sources, hypotheses, data and products are added.") }
+  if (data.nodes.length === 0) return { id: "index", ...base, body: note("caution", "This study has no objects yet.", "The map fills in as sources, hypotheses, data and products are added.") }
 
   /** Study text on one line: a blank line would end the HTML block. */
   const one = (text: string) => esc(text.replace(/\s+/g, " ").trim())
-  const nodeLink = (n: GraphNode) => `<a class="pf-open" href="${esc(n.href)}" target="_blank" rel="noopener" aria-label="${esc(`Open ${n.id} in a new tab`)}">Open</a>`
+  const nodeLink = (n: GraphNode) => `<a class="pf-open" href="${esc(n.href)}" target="_blank" rel="noopener" title="Opens in a new tab" aria-label="${esc(`Open ${n.id} in a new tab`)}">Open</a>`
   const hypotheses = data.nodes.filter((n) => n.column === "hypothesis")
   const stages = STAGES.map((st) => ({ st, items: hypotheses.filter((h) => h.stage?.key === st.key) })).filter((g) => g.items.length > 0)
   const unreported = hypotheses.filter((h) => !h.stage)
@@ -254,29 +280,42 @@ function mapPage(ctx: Context): Page {
     `<details class="pf-group"${open ? " open" : ""}><summary>${esc(title)} <span class="pf-count">${items.length}</span></summary><ul>${items.map(item).join("")}</ul></details>`
 
   const gapped = data.nodes.filter((n) => n.gaps.length > 0)
+  const chips = [
+    { key: "gaps", label: "Has gaps", count: gapped.length },
+    { key: "stale", label: "Stale", count: data.nodes.filter((n) => n.stale).length },
+    { key: "progress", label: "In progress", count: hypotheses.filter((h) => h.stage && h.stage.key !== "done").length },
+  ].filter((c) => c.count > 0)
   const gapItems = gapped.flatMap((n) =>
-    n.gaps.map((g) => `<li><button type="button" class="pf-locate" data-focus="${esc(n.id)}"><span class="pf-li-id">${esc(n.id)}</span> ${one(g.label)}</button>${nodeLink(n)}<div class="pf-li-why">${one(g.detail)}</div></li>`),
+    n.gaps.map(
+      (g) =>
+        `<li><button type="button" class="pf-locate" data-focus="${esc(n.id)}"><span class="pf-li-id">${esc(n.id)}</span> ${one(g.label)}</button>${nodeLink(n)}<div class="pf-li-why">${one(g.detail)}</div></li>`,
+    ),
   )
 
   const html = [
     `<div class="pf-map" data-study="${esc(model.info.name)}">`,
     `<h1 class="pf-sr">${one(model.info.title)}</h1>`,
-    `<div class="pf-map-bar"><strong class="pf-map-title">${one(model.info.title)}</strong><span class="pf-status">${badge(errors === 0 ? "valid" : "invalid")} ${errors} errors, ${warnings} warnings ${badge(model.verify.ok ? "hashes ok" : "hash mismatch")} ${model.verify.checked} hashes ${badge(model.stale.length === 0 ? "none stale" : "stale")} ${model.stale.length} stale</span></div>`,
+    `<div class="pf-map-bar"><div class="pf-bar-row"><strong class="pf-map-title">${one(model.info.title)}</strong><span class="pf-status">${badge(errors === 0 ? "valid" : "invalid")} ${errors} errors, ${warnings} warnings ${badge(model.verify.ok ? "hashes ok" : "hash mismatch")} ${model.verify.checked} hashes ${badge(model.stale.length === 0 ? "none stale" : "stale")} ${model.stale.length} stale</span></div>`,
+    `<div class="pf-find" role="search"><div class="pf-find-box">${ICON.search}<input id="pf-find-input" class="pf-find-input" type="text" role="combobox" aria-label="Find on the map" aria-expanded="false" aria-controls="pf-find-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Find a record, a gap or a next step"><kbd class="pf-kbd" title="Press F to find">F</kbd><span class="pf-find-count" aria-live="polite"></span><button type="button" class="pf-find-clear" aria-label="Clear the search" hidden>${ICON.clear}</button></div>`,
+    `<div class="pf-chips" role="group" aria-label="Show only">${chips.map((c) => `<button type="button" class="pf-fchip" data-filter="${c.key}" aria-pressed="false">${esc(c.label)} <b>${c.count}</b></button>`).join("")}</div>`,
+    `<ul id="pf-find-list" class="pf-find-list" role="listbox" aria-label="Matches" hidden></ul></div></div>`,
     `<div class="pf-map-canvas" data-kbd="1">`,
     drawMap(data),
     `</div>`,
     `<div class="pf-map-tools" role="toolbar" aria-label="Map view"><button type="button" data-act="in" aria-label="Zoom in">+</button><button type="button" data-act="out" aria-label="Zoom out">−</button><button type="button" data-act="fit">Fit all</button><button type="button" data-act="reset">Reset layout</button></div>`,
     `<aside class="pf-map-side" aria-label="Where the study stands">`,
     `<button type="button" class="pf-side-toggle" aria-expanded="true" aria-controls="pf-side-body">Where it stands</button>`,
+    `<div class="pf-map-inspector" aria-live="polite"><p class="pf-aside">Hover or focus a node to see where it stands. Click a node to open it in a new tab. Drag a node to move it, drag the background to pan, scroll to zoom. Press F to find. Shift-click or Space pins a node; the arrow keys walk from a focused node to the ones it reads from and feeds.</p></div>`,
     `<div id="pf-side-body" class="pf-side-body">`,
     `<p class="pf-aside">A hypothesis stands at the earliest step of the research cycle that is not finished. This is read from the records and judges nothing.</p>`,
     ...stages.map((g) => group(g.st.label, g.items, g.st.key !== "done")),
     ...(unreported.length > 0 ? [group("Stage not reported", unreported, true)] : []),
-    gapItems.length > 0 ? `<details class="pf-group" open><summary>Gaps <span class="pf-count">${gapItems.length}</span></summary><ul>${gapItems.join("")}</ul></details>` : `<p class="pf-aside">No gaps are recorded.</p>`,
+    gapItems.length > 0
+      ? `<details class="pf-group" open><summary>Gaps <span class="pf-count">${gapItems.length}</span></summary><ul>${gapItems.join("")}</ul></details>`
+      : `<p class="pf-aside">No gaps are recorded.</p>`,
     `<details class="pf-group"><summary>Key</summary>${mapLegend()}</details>`,
     `</div>`,
     `</aside>`,
-    `<div class="pf-map-inspector" aria-live="polite"><p class="pf-aside">Hover or focus a node to see where it stands. Click it to open it in a new tab. Drag a node to move it, drag the background to pan, scroll to zoom.</p></div>`,
     `</div>`,
   ]
   return { id: "index", ...base, body: html.join("\n") }
@@ -315,6 +354,31 @@ function testState(o: Observation): keyof typeof STATE_TEXT {
   return o.met === undefined ? "unknown" : o.met ? "met" : "unmet"
 }
 
+/** An inline link to a question with its title, as plain HTML for a place that is not Markdown (a test card). */
+function questionAnchor(ctx: Context, id: string): string {
+  const q = ctx.byId.get(id) as Obj<QuestionData> | undefined
+  return q ? `<a href="${esc(ctx.url(pageId("question", id)))}">${esc(id)}</a> ${esc(clip(q.data.title, 60))}` : `<code>${esc(id)}</code>`
+}
+
+/** The questions of a hypothesis, or all of them, as a table: what is asked, how, with which data and which products answer it. */
+function questionTable(ctx: Context, questions: readonly Obj<QuestionData>[], withHypothesis: boolean): string {
+  const answered = (q: Obj<QuestionData>) => {
+    const products = ctx.answeredBy(q.id)
+    return products.length === 0 ? "none yet" : products.map((p) => `${ctx.link(p.id)}${answersOf(p).length > 1 ? ` (joins ${answersOf(p).length} questions)` : ""}`).join(", ")
+  }
+  return table(
+    ["Question", ...(withHypothesis ? ["Hypothesis"] : []), "Asks", "Approach", "Data", "Answered by"],
+    questions.map((q) => [
+      `${ctx.link(q.id)} ${cell(q.data.title)}`,
+      ...(withHypothesis ? [q.data.hypothesis ? ctx.link(q.data.hypothesis) : "-"] : []),
+      cell(q.data.question ?? "-"),
+      cell(q.data.approach ?? "-"),
+      ctx.links(q.data.data_needs),
+      answered(q),
+    ]),
+  )
+}
+
 /** The tests of the frozen rule, each with the value now in its product, and the way the rule combines them. The viewer reads each test alone; it never combines them into a verdict. */
 async function ruleTests(ctx: Context, h: HypothesisData): Promise<string> {
   const rule = h.decision_rule
@@ -334,7 +398,7 @@ async function ruleTests(ctx: Context, h: HypothesisData): Promise<string> {
           ? `${observation.rows} rows match`
           : esc(observation.reason)
     cards.push(
-      `<div class="pf-test pf-test-${state}"><div class="pf-test-head"><code>${esc(test.id)}</code> <a href="${esc(ctx.url(pageId("product", test.product)))}">${esc(test.product)}</a> · ${esc(whereText(test))} · <code>${esc(checkText(test))}</code></div><div class="pf-test-body">${gauge(observation) ?? ""}<span>observed ${observed} <span class="pf-badge pf-${state}">${STATE_TEXT[state]}</span></span></div></div>`,
+      `<div class="pf-test pf-test-${state}"><div class="pf-test-head"><code>${esc(test.id)}</code>${test.question ? ` <span class="pf-test-question">${questionAnchor(ctx, test.question)}</span> ·` : ""} <a href="${esc(ctx.url(pageId("product", test.product)))}">${esc(test.product)}</a> · ${esc(whereText(test))} · <code>${esc(checkText(test))}</code></div><div class="pf-test-body">${gauge(observation) ?? ""}<span>observed ${observed} <span class="pf-badge pf-${state}">${STATE_TEXT[state]}</span></span></div></div>`,
     )
   }
   const combine = (name: string, value: unknown): string => {
@@ -372,6 +436,12 @@ async function hypothesisPage(ctx: Context, o: Obj<HypothesisData>): Promise<Pag
     out.push(`Evidence: ${ctx.links(h.verdict.evidence)}`, "")
   } else out.push(`${badge("untested")} No verdict is recorded.`, "")
 
+  out.push("## Questions", "")
+  const questions = ctx.questionsOf(o.id)
+  if (questions.length > 0)
+    out.push("The hypothesis is split into these questions. Each is answered by its own data and product; the decision rule below tests each one.", "", questionTable(ctx, questions, false), "")
+  else out.push("_The hypothesis is not split into questions yet._", "")
+
   out.push("## Decision rule", "")
   if (rule) {
     out.push(
@@ -390,7 +460,7 @@ async function hypothesisPage(ctx: Context, o: Obj<HypothesisData>): Promise<Pag
     table(
       ["Relation", "Objects"],
       [
-        ["Data needed", ctx.links(h.data_needs)],
+        ["Questions", ctx.links(questions.map((q) => q.id))],
         ["Products expected", ctx.links(h.expects)],
         ["Report slot", h.report_slot ? ctx.link(h.report_slot) : "-"],
       ],
@@ -409,6 +479,60 @@ async function hypothesisPage(ctx: Context, o: Obj<HypothesisData>): Promise<Pag
       "",
     )
   return { id: pageId("hypothesis", o.id), title: `${o.id} ${h.title}`, label: `${o.id} ${clip(h.title, 60)}`, order: 0, body: out.join("\n") }
+}
+
+// --- Questions ------------------------------------------------------------------------------------------------------------------------------
+
+function questionPage(ctx: Context, o: Obj<QuestionData>): Page {
+  const q = o.data
+  const out: string[] = []
+  if (q.question) out.push(`**${esc(q.question)}**`, "")
+  out.push(`<p class="pf-status">${badge(q.status ?? "active")}${q.drafted_by ? ` drafted by ${esc(q.drafted_by)}` : ""}${q.superseded_by ? ` · superseded by ${esc(q.superseded_by)}` : ""}</p>`, "")
+  if (q.approach) out.push(`**Approach.** ${esc(q.approach)}`, "")
+
+  const hypothesis = q.hypothesis ? (ctx.byId.get(q.hypothesis) as Obj<HypothesisData> | undefined) : undefined
+  const siblings = q.hypothesis ? ctx.questionsOf(q.hypothesis).filter((x) => x.id !== o.id) : []
+  const products = ctx.answeredBy(o.id)
+  out.push("## Where it sits", "")
+  out.push(
+    table(
+      ["Relation", "Objects"],
+      [
+        ["Part of hypothesis", q.hypothesis ? `${ctx.link(q.hypothesis)} ${cell(hypothesis?.data.title ?? "")}` : "-"],
+        ["Verdict of the hypothesis", hypothesis ? badge(hypothesis.data.verdict?.status ?? "untested") : "-"],
+        ["Other questions of it", ctx.links(siblings.map((x) => x.id))],
+        ["Needs data", ctx.links(q.data_needs)],
+        ["Answered by", ctx.links(products.map((p) => p.id))],
+      ],
+    ),
+    "",
+  )
+
+  const tests = (hypothesis?.data.decision_rule?.tests ?? []).filter((t) => t.question === o.id)
+  out.push("## Tests of the decision rule", "")
+  if (tests.length === 0) out.push("_No test of the decision rule reads this question._", "")
+  else
+    out.push(
+      table(
+        ["Test", "Product", "Reads", "Check"],
+        tests.map((t) => [code(t.id), ctx.link(t.product), cell(`${whereText(t)}, ${t.field}`), code(checkText(t))]),
+      ),
+      "",
+    )
+
+  out.push("## Products", "")
+  if (products.length === 0) out.push("_No product answers this question yet._", "")
+  else {
+    out.push(
+      table(
+        ["Product", "Title", "Also answers"],
+        products.map((p) => [ctx.link(p.id), cell(p.data.envelope?.title ?? "-"), ctx.links(answersOf(p).filter((x) => x !== o.id))]),
+      ),
+      "",
+    )
+    if (products.some((p) => answersOf(p).length > 1)) out.push("A product that also answers another question joins the two answers; its page shows both.", "")
+  }
+  return { id: pageId("question", o.id), title: `${o.id} ${q.title}`, label: `${o.id} ${clip(q.title, 60)}`, order: 0, body: out.join("\n") }
 }
 
 // --- Data -----------------------------------------------------------------------------------------------------------------------------------
@@ -457,7 +581,17 @@ async function datasetPage(ctx: Context, o: Obj<DatasetData>): Promise<Page> {
       ["Field", "Value"],
       [
         ["Status", cell(d.status ?? "-")],
-        ["Serves", ctx.links(d.serves)],
+        ["Needed by", ctx.links(ctx.neededBy(o.id).map((q) => q.id))],
+        ["Derived from", ctx.links(d.derived_from)],
+        [
+          "Source of",
+          ctx.links(
+            ctx
+              .of<DatasetData>("dataset")
+              .filter((x) => (x.data.derived_from ?? []).includes(o.id))
+              .map((x) => x.id),
+          ),
+        ],
         ["Collected", cell(d.collected_at ?? "-")],
         ["Raw data", cell(d.raw ? `${d.raw.storage ?? "git"}${d.raw.readonly ? ", read-only" : ""}${d.raw.uri ? `, ${d.raw.uri}` : ""}` : "-")],
         ["Collect with", d.method?.collect ? code(d.method.collect) : "-"],
@@ -603,6 +737,21 @@ async function productPage(ctx: Context, o: Obj<ProductData>): Promise<Page> {
     productNotes(ctx, o),
     "",
   )
+  const answers = answersOf(o)
+  if (answers.length > 0) {
+    out.push("## Questions answered", "")
+    if (answers.length > 1) out.push(`This product joins the answers to ${answers.length} questions: each is answered by its own part of the data below.`, "")
+    out.push(
+      table(
+        ["Question", "Asks", "Hypothesis"],
+        answers.map((id) => {
+          const q = ctx.byId.get(id) as Obj<QuestionData> | undefined
+          return [`${ctx.link(id)} ${cell(q?.data.title ?? "")}`, cell(q?.data.question ?? "-"), q?.data.hypothesis ? ctx.link(q.data.hypothesis) : "-"]
+        }),
+      ),
+      "",
+    )
+  }
   const image = await productImage(ctx, o)
   if (image) out.push(image, "")
   if (e?.outputs?.some((x) => x.role === "data")) {
@@ -615,6 +764,7 @@ async function productPage(ctx: Context, o: Obj<ProductData>): Promise<Page> {
     table(
       ["Relation", "Objects"],
       [
+        ["Answers", ctx.links(answers)],
         ["Built from", ctx.links(declared?.inputs ?? e?.inputs?.map((i) => i.ref))],
         ["Rules", cell(list(declared?.rules ?? e?.rules?.map((r) => `${r.name}@${r.version}`)))],
         ["Tests", ctx.links(declared?.tests ?? e?.tests)],
@@ -760,6 +910,16 @@ async function reportPage(ctx: Context): Promise<Page> {
 // --- Section indexes ------------------------------------------------------------------------------------------------------------------------
 
 function indexPage(ctx: Context, dir: string, label: string, kind: Kind, children: Page[]): Page {
+  if (kind === "question" && children.length > 0) {
+    const questions = [...ctx.of<QuestionData>("question")].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    return {
+      id: `${dir}/index`,
+      title: label,
+      label: `All ${label.toLowerCase()}`,
+      order: 0,
+      body: ["A hypothesis is split into questions. Each question has its own approach and data, and a product can answer one or several of them.", "", questionTable(ctx, questions, true)].join("\n"),
+    }
+  }
   const titles = new Map(ctx.of<{ title?: string }>(kind).map((o) => [pageId(kind, o.id), o.data.title]))
   const body =
     children.length === 0
@@ -787,6 +947,7 @@ export async function buildPages(state: StudyState, base = "/"): Promise<Page[]>
     const children: Page[] = []
     if (section.kind === "source") for (const o of sortById(ctx.of<SourceData>("source"))) children.push(sourcePage(ctx, o))
     if (section.kind === "hypothesis") for (const o of sortById(ctx.of<HypothesisData>("hypothesis"))) children.push(await hypothesisPage(ctx, o))
+    if (section.kind === "question") for (const o of sortById(ctx.of<QuestionData>("question"))) children.push(questionPage(ctx, o))
     if (section.kind === "dataset") for (const o of sortById(ctx.of<DatasetData>("dataset"))) children.push(await datasetPage(ctx, o))
     if (section.kind === "rule") for (const o of sortById(ctx.of<RuleData>("rule"))) children.push(rulePage(ctx, o))
     if (section.kind === "product") for (const o of sortById(ctx.of<ProductData>("product"))) children.push(await productPage(ctx, o))

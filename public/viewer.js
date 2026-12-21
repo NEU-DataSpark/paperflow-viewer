@@ -1,46 +1,5 @@
 // Interaction for the pages the viewer writes. No dependencies. Everything here only changes how the recorded data is shown:
-// it lights up lineage, explains a number on hover, sorts a table and re-checks a hash. It never changes a value.
-
-// --- Lineage graph: light up everything a node depends on and everything that depends on it --------------------------------------------------------
-function initGraphs() {
-  for (const svg of document.querySelectorAll("svg.pf-graph-svg")) {
-    if (svg.dataset.ready) continue
-    svg.dataset.ready = "1"
-    const edges = [...svg.querySelectorAll(".pf-edge")].map((e) => ({ el: e, from: e.dataset.from, to: e.dataset.to }))
-    const nodes = new Map([...svg.querySelectorAll(".pf-node")].map((n) => [n.dataset.id, n]))
-    const walk = (start, key, other) => {
-      const seen = new Set([start])
-      const queue = [start]
-      while (queue.length) {
-        const id = queue.pop()
-        for (const e of edges) {
-          if (e[key] !== id || seen.has(e[other])) continue
-          seen.add(e[other])
-          queue.push(e[other])
-        }
-      }
-      return seen
-    }
-    const light = (id) => {
-      const up = walk(id, "to", "from")
-      const down = walk(id, "from", "to")
-      svg.classList.add("pf-lit")
-      for (const [nid, n] of nodes) n.classList.toggle("pf-hot", up.has(nid) || down.has(nid))
-      for (const e of edges) e.el.classList.toggle("pf-hot", (up.has(e.from) && up.has(e.to)) || (down.has(e.from) && down.has(e.to)))
-    }
-    const clear = () => {
-      svg.classList.remove("pf-lit")
-      for (const n of nodes.values()) n.classList.remove("pf-hot")
-      for (const e of edges) e.el.classList.remove("pf-hot")
-    }
-    for (const [id, n] of nodes) {
-      n.addEventListener("mouseenter", () => light(id))
-      n.addEventListener("focus", () => light(id))
-      n.addEventListener("mouseleave", clear)
-      n.addEventListener("blur", clear)
-    }
-  }
-}
+// it explains a number on hover, sorts a table and re-checks a hash. It never changes a value.
 
 // --- Popover for a number or a citation in the report -----------------------------------------------------------------------------------------------
 let pop
@@ -166,7 +125,6 @@ async function initHashChecks() {
 }
 
 function init() {
-  initGraphs()
   initPopovers()
   initTables()
   void initHashChecks()
