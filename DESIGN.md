@@ -86,7 +86,7 @@ The system is Starlight's own neutral palette and system font, with one added la
 
 **Key Characteristics:**
 - Flat surfaces, borders for structure, one shadow only for a card held in the hand.
-- Verdict hue on the card, gap tone on the border, accent only for selection and lineage.
+- Verdict hue on the card, theme hue of the hypothesis on its border, gap tone on the border over it, accent only for selection and lineage.
 - Three levels of detail on every card (far, middle, close), crossfaded.
 - Everything on the map is real text and a real link, so keyboard and screen readers reach every card.
 - Desktop first on a wide screen; tablet and phone stay usable.
@@ -104,6 +104,9 @@ One hue per recorded verdict, applied through the same four steps (card tint, li
 - Dark theme: tint `oklch(0.30 0.055 H)`, line `oklch(0.74 0.14 H)`, ink `oklch(0.96 0.015 H)`, muted ink `oklch(0.83 0.045 H)`.
 - Light theme: tint `oklch(0.955 0.04 H)`, line `oklch(0.50 0.15 H)`, ink `oklch(0.22 0.03 H)`, muted ink `oklch(0.38 0.05 H)`.
 - Computed contrast of ink on tint is at least 11.9:1 and muted ink at least 8.0:1; a line against the canvas is at least 5.5:1.
+
+### Theme hue
+Each hypothesis card has a border in its own hue, `oklch(line-l line-c H)` on the same ladder as the verdict line, where H (0 to 359) is a hash of the hypothesis ID (`src/derive/theme.ts`). It depends only on the ID, so it never changes with the title, the verdict or the study. A gap still takes the border over it.
 
 ### Neutral
 - **Canvas** (`hsl(224, 10%, 10%)` dark, `#fff` light), **Panel** (`hsl(224, 14%, 16%)` dark, `hsl(224, 19%, 97%)` light) and the Starlight gray ramp carry the map ground, floating panels, borders and plain cards. Text is `hsl(224, 6%, 77%)` dark and `hsl(224, 10%, 23%)` light.
@@ -146,6 +149,9 @@ Cards 10px, floating panels 12px, controls 8px, chips and gap pills fully round.
 
 ### Cards
 A white-in-light, panel-in-dark rectangle; a hypothesis card is tinted by verdict and carries a solid verdict chip, a seven-segment stage track (done solid, current in lineage blue, ahead outlined), the stage, the next skill and the counts of questions, data and products below it. Other cards carry id, title, a one-line info and a gap pill. States: hover and focus thicken the border, pinned and matched are ringed in lineage blue, non-matches fade to 0.16, outside the lit lineage 0.18.
+
+### The paper block
+A paper is a document that draws on the study, so it is not a seventh column of the lineage. It stands in a frame (dashed border, a `PAPER` label in the style of a column label) to the right of the report, set apart by a gap twice the width of a column gap. Its cards are drawn like a document: square corners (6px), a bar of the lineage blue on the left, no verdict, no stage track; the card of the paper is 232 x 118 and each section is 232 x 58, stacked tight and in reading order. Lines from a section to the objects it takes, answers and uses are dotted and visible only while a card on either end is lit.
 
 ### Find
 A 2.25rem box with a magnifier icon, the `F` key hint, a live count and a clear button; below it filter chips (has gaps, stale, in progress; pressed uses the accent). The results list shows id, title and kind, and a second line with the reason when the id or title does not show it; matched words are underlined in lineage blue. Keyboard: ArrowUp/Down to move, Enter to pick, Escape to close, then clear.

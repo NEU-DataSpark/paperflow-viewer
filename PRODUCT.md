@@ -28,6 +28,7 @@ The Viewer is the progress-and-relations map of a Paperflow study, built on the 
 - Runs as a Docker container that mounts a study at `/study` and follows it while it changes (`serve`), or writes a static snapshot (`build`).
 - Reads the study through the Paperflow CLI (`--json`) and a few plain files; never writes to the study.
 - Today (current state, not the target): an Astro + Starlight docs site with one menu entry per research stage (Overview, Sources, Hypotheses, Data, Rules, Products, Verdicts, Report). The Overview has a lineage graph (SVG, hover/focus highlights what a node depends on and what depends on it, select opens its page) and a table of the stage of each hypothesis with its next skill and the reason.
+- Papers (`paperflow paper ...`) that draw on the study are shown too, as a block of their own beside the map and a group of pages in the menu: a paper is a document that rests on the study, not a stage of it.
 - Used on a desktop browser with a wide screen (confirmed). Tablet and phone only need to stay usable.
 
 ## Capabilities and Constraints
@@ -43,7 +44,7 @@ Fixed constraints (from `AGENTS.md`):
 - A missing, empty or broken study is a state the site must show, not a crash. The container may start before a study is attached.
 - Changes to a command's output belong in `NEU-DataSpark/paperflow`, not here.
 
-Terminology: study, source, hypothesis, dataset, rule, product, verdict, report section; hypothesis stage (rule, data, products, verdict, report, done), "next skill".
+Terminology: study, source, hypothesis, dataset, rule, product, verdict, report section, paper, paper section, snapshot, review comment; hypothesis stage (rule, data, products, verdict, report, done), "next skill".
 
 Undecided:
 - Whether the draggable graph replaces the Starlight Overview page or sits beside it, and how it relates to the docs menu.
