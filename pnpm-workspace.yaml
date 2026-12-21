@@ -1,0 +1,17 @@
+# pnpm settings (pnpm 12 reads these here, not from package.json).
+# Replaces the npm `overrides` field.
+overrides:
+  vite@*: "catalog:"
+
+# Dependency lifecycle scripts run only for approved packages.
+#   esbuild  - pulled in by Astro and Vite; its install step selects/verifies the platform binary.
+#   sharp    - image processing used by Astro; its install step selects the platform binary.
+#   fsevents - macOS-only optional file watcher; ships a prebuilt binary, no script needed.
+allowBuilds:
+  esbuild: true
+  sharp: true
+  fsevents: false
+
+catalog:
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.0
+  vite-plus: 1.9.0
