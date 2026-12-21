@@ -1,96 +1,28 @@
-import { execFile } from "node:child_process"
 import { existsSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import { join, posix, resolve, sep } from "node:path"
 
 import { parse } from "yaml"
 
+import { json, failure, pool, type CliOptions } from "./cli.ts"
+import { loadPapers } from "./papers.ts"
+import { splitText } from "./text.ts"
+
+export { splitText }
+
 import type { Issue, Kind, Obj, SectionData, StudyInfo, StudyModel, StudyState } from "./types.ts"
 
 // Reads a Paperflow study through the Paperflow CLI (`--json`) and a few plain files. The viewer never interprets a verdict or computes a number: it shows what the study records.
 
-export interface LoadOptions {
-  /** Root of the study (has STUDY.yaml). */
-  studyDir: string
-  /** The Paperflow CLI. A `.mjs` or `.js` file is run with Node. */
-  bin: string
-}
-
-interface CliResult {
-  code: number
-  stdout: string
-  stderr: string
-  /** Set when the command could not be started. */
-  spawnError?: string
-}
-
-function runCli(options: LoadOptions, args: string[]): Promise<CliResult> {
-  const script = /\.(mjs|cjs|js)$/.test(options.bin)
-  const file = script ? process.execPath : options.bin
-  const argv = script ? [options.bin, ...args] : args
-  return new Promise((done) => {
-    execFile(file, argv, { cwd: options.studyDir, maxBuffer: 64 * 1024 * 1024, encoding: "utf8" }, (error, stdout, stderr) => {
-      if (error && typeof error.code === "string") return done({ code: 3, stdout: "", stderr, spawnError: `${error.code}: ${error.message}` })
-      done({ code: typeof error?.code === "number" ? error.code : 0, stdout, stderr })
-    })
-  })
-}
-
-/** Runs a command that prints JSON. A non-zero exit still carries JSON when the study has errors, so the exit code is reported, not thrown. */
-async function json<T>(options: LoadOptions, args: string[]): Promise<{ value?: T; result: CliResult }> {
-  const result = await runCli(options, [...args, options.studyDir, "--json"].filter(Boolean))
-  try {
-    return { value: JSON.parse(result.stdout) as T, result }
-  } catch {
-    return { result }
-  }
-}
-
-function failure(result: CliResult, what: string): string {
-  if (result.spawnError) return `Could not run the Paperflow CLI (${result.spawnError}). Install it or set PAPERFLOW_BIN.`
-  const detail = (result.stderr || result.stdout).trim().split("\n").slice(0, 6).join("\n")
-  return `\`paperflow ${what}\` failed (exit ${result.code})${detail ? `:\n${detail}` : "."}`
-}
-
-/** Runs `task` over `items` with at most `limit` running at once, keeping the order of the results. */
-async function pool<T, R>(items: readonly T[], limit: number, task: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = []
-  let next = 0
-  await Promise.all(
-    Array.from({ length: Math.min(limit, items.length) }, async () => {
-      while (next < items.length) {
-        const index = next++
-        results[index] = await task(items[index]!)
-      }
-    }),
-  )
-  return results
+export interface LoadOptions extends CliOptions {
+  /** Folders with papers besides `papers/` in the study: each is a paper root (has PAPER.yaml) or holds paper roots. */
+  paperDirs?: string[]
 }
 
 /** A path inside the study, or undefined when it would leave the study. */
 export function insideStudy(root: string, relative: string): string | undefined {
   const full = resolve(root, relative)
   return full === root || full.startsWith(root + sep) ? full : undefined
-}
-
-/** Splits the report text into the bodies of its `## id` headings, keyed by the lower-case id. */
-export function splitText(markdown: string): Map<string, string> {
-  const parts = new Map<string, string>()
-  let id: string | undefined
-  let lines: string[] = []
-  const flush = () => {
-    if (id !== undefined) parts.set(id, lines.join("\n").trim())
-  }
-  for (const line of markdown.split(/\r?\n/)) {
-    const heading = /^##\s+(\S+)\s*$/.exec(line)
-    if (heading) {
-      flush()
-      id = heading[1]!.toLowerCase()
-      lines = []
-    } else lines.push(line)
-  }
-  flush()
-  return parts
 }
 
 /** Reads the study mounted at `studyDir`. It never throws: a missing or broken study is a state the site can show and recover from. */
@@ -130,6 +62,8 @@ export async function loadStudy(options: LoadOptions): Promise<StudyState> {
     stages: status.value?.stages ?? { next: "hypothesis", hypotheses: [] },
     verify: verify.value ?? { ok: false, checked: 0, issues: [] },
     report: { text: new Map() },
+    papers: [],
+    paperProblems: [],
   }
   if (!validate.value) model.issues.push({ code: "VIEWER", severity: "error", message: failure(validate.result, "validate") })
 
@@ -152,5 +86,10 @@ export async function loadStudy(options: LoadOptions): Promise<StudyState> {
       model.report.text.set(block.text, files.get(file)?.get(heading.toLowerCase()) ?? "")
     }
   }
+
+  // The papers that draw on this study. A paper that cannot be read is listed as a problem; it does not stop the study from showing.
+  const { papers, problems } = await loadPapers(opts, root, options.paperDirs)
+  model.papers = papers
+  model.paperProblems = problems
   return { state: "ok", model }
 }

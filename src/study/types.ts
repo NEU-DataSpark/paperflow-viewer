@@ -171,6 +171,72 @@ export interface StudyInfo {
   language?: string
 }
 
+/** One section of a paper, from `paperflow paper status` and `outline.yaml`. */
+export interface PaperSection {
+  id: string
+  title: string
+  kind: string
+  /** `report` takes a report section as it is, `override` replaces one with its own text, `own` is the paper's own text. */
+  content: "report" | "override" | "own"
+  written: boolean
+  /** `alias:ID` of the report section a `report` section takes, or the one an `override` replaces. */
+  from?: string
+  /** The heading of its own text in `text.md` (lower case), when it has its own text. */
+  anchor?: string
+  /** `answers` and `uses` as `alias:ID`. */
+  answers: string[]
+  uses: string[]
+  /** The text changed since the latest snapshot. */
+  changed: boolean
+}
+
+export interface PaperReview {
+  id: string
+  on?: string
+  label?: string
+  gist: string
+  concerns: string[]
+  disposition: string
+  response?: string
+  changes: string[]
+  resolved_in?: string
+}
+
+/** A paper that was read. It sits beside the studies it draws on and the viewer never writes to it. */
+export interface PaperModel {
+  /** Absolute path of the paper root (has PAPER.yaml). */
+  dir: string
+  /** Unique, URL-safe, from the paper name. Names its pages. */
+  slug: string
+  name: string
+  title: string
+  venue?: string
+  language?: string
+  /** Alias to the path PAPER.yaml gives, and the aliases whose path is the mounted study. A reference with another alias cannot be followed. */
+  studies: Record<string, string>
+  mounted: string[]
+  claim?: string
+  selected: { ref: string; role: string }[]
+  excluded: { ref: string; reason?: string }[]
+  unaccounted: string[]
+  materials: { ref: string; role: string; note?: string }[]
+  sections: PaperSection[]
+  /** The paper's own text, by lower-case section anchor (`ps-1`). */
+  text: Map<string, string>
+  reviews: PaperReview[]
+  /** Versions of the snapshots, oldest first, and the latest one. */
+  snapshots: string[]
+  snapshot: string | null
+  changedSinceSnapshot: string[]
+  issues: Issue[]
+}
+
+/** A paper that could not be read: shown as a state, never a crash. */
+export interface PaperProblem {
+  dir: string
+  message: string
+}
+
 /** A mounted study that was read. Files are read lazily through `read`, so a page never holds more than it shows. */
 export interface StudyModel {
   root: string
@@ -183,6 +249,8 @@ export interface StudyModel {
   stages: { next: string; hypotheses: StageEntry[] }
   verify: { ok: boolean; checked: number; issues: Issue[] }
   report: { title?: string; text: Map<string, string> }
+  papers: PaperModel[]
+  paperProblems: PaperProblem[]
 }
 
 export type StudyState = { state: "ok"; model: StudyModel } | { state: "empty"; message: string } | { state: "error"; message: string; issues?: Issue[] }

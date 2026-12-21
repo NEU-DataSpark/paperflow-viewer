@@ -262,6 +262,36 @@
 .pf-map-svg .pf-edge-answers {
   stroke-dasharray: 7 5;
 }
+/* A paper draws on the study; it is not a step of its lineage. The lines to what a section answers and uses stay hidden until one end is lit, so a paper does not cross the whole map. */
+.pf-map-svg .pf-edge-paper {
+  stroke-dasharray: 2 6;
+  stroke-linecap: round;
+}
+.pf-map-svg .pf-edge-paper:not(.pf-hot) {
+  visibility: hidden;
+}
+.pf-map-svg .pf-edge-paper.pf-hot {
+  stroke-dasharray: 2 6;
+}
+/* The block of a paper: a frame around its card and its sections, which are drawn like a document, with a bar on the left and square corners. */
+.pf-map-svg .pf-dock > rect {
+  fill: var(--sl-color-bg-nav);
+  fill-opacity: 0.55;
+  stroke: var(--sl-color-gray-4);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 5;
+  pointer-events: none;
+}
+.pf-map-svg .pf-paper-bar {
+  fill: var(--pf-hot);
+  pointer-events: none;
+}
+.pf-map-svg .pf-node.pf-k-paper > rect:first-of-type {
+  stroke-width: 2;
+}
+.pf-map-svg.pf-intro .pf-dock {
+  animation: pf-fade 0.7s ease-out backwards 0.4s;
+}
 /* The lineage of the node under the pointer: the lines run, from what it reads to what reads it. */
 .pf-map-svg .pf-edge.pf-hot {
   stroke: var(--pf-hot);
@@ -289,6 +319,11 @@
   transition:
     stroke-width 0.15s var(--pf-ease),
     stroke 0.15s;
+}
+/* A hypothesis wears its theme hue on the border: the hue comes from a hash of its ID (src/derive/theme.ts), so it never changes. A gap still takes the border over it. */
+.pf-map-svg .pf-node.pf-k-hypothesis > rect:first-of-type {
+  stroke: oklch(var(--pf-line-l) var(--pf-line-c) var(--th));
+  stroke-width: 2;
 }
 /* A gap takes the border; so does a stale product, which is also dashed. */
 .pf-map-svg .pf-node.pf-t-warn > rect:first-of-type {

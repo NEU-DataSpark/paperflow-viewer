@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { mkdtempSync } from "node:fs"
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
@@ -39,4 +39,49 @@ await test("the report text is split at its `## id` headings", () => {
       ["r-2", "two"],
     ],
   )
+})
+
+await test("a paper in papers/ is read through the CLI and its plain files, and knows which alias is the attached study", async () => {
+  const state = await loadStudy(fixture({ paper: true }))
+  assert.equal(state.state, "ok")
+  const [paper, ...others] = state.model.papers
+  assert.equal(others.length, 0)
+  assert.equal(paper.slug, "demo-paper")
+  assert.equal(paper.title, "A paper about addition")
+  assert.deepEqual(paper.mounted, ["demo"])
+  assert.deepEqual(Object.keys(paper.studies).sort(), ["demo", "other"])
+  assert.equal(paper.claim, "Addition is associative.")
+  assert.deepEqual(
+    paper.sections.map((s) => [s.id, s.content, s.written, s.changed, s.anchor, s.from]),
+    [
+      ["PS-1", "own", true, false, "ps-1", undefined],
+      ["PS-2", "report", true, true, undefined, "demo:R-1"],
+      ["PS-3", "own", false, false, "ps-3", undefined],
+    ],
+  )
+  assert.deepEqual(paper.sections[2].answers, ["demo:H-001", "other:H-009"])
+  assert.match(paper.text.get("ps-3"), /\{\{cell:demo:P-001#integer@n\}\}/)
+  assert.equal(paper.reviews.length, 1)
+  assert.equal(paper.reviews[0].disposition, "pending")
+  assert.deepEqual(paper.snapshots, ["v1"])
+  assert.deepEqual(paper.changedSinceSnapshot, ["PS-2"])
+  assert.equal(paper.issues.length, 1)
+})
+
+await test("a study without papers has none, and a folder in PAPER_DIRS is searched too, once", async () => {
+  assert.deepEqual((await loadStudy(fixture())).model.papers, [])
+  const { root, bin } = fixture({ paper: true })
+  const state = await loadStudy({ studyDir: root, bin, paperDirs: [join(root, "papers"), join(root, "papers", "demo-paper"), join(root, "nothing-here")] })
+  assert.equal(state.model.papers.length, 1)
+})
+
+await test("a paper that cannot be read is a problem to show, and the study still loads", async () => {
+  const { root, bin } = fixture()
+  mkdirSync(join(root, "papers", "broken"), { recursive: true })
+  writeFileSync(join(root, "papers", "broken", "PAPER.yaml"), "name: broken\n")
+  const state = await loadStudy({ studyDir: root, bin })
+  assert.equal(state.state, "ok")
+  assert.equal(state.model.papers.length, 0)
+  assert.equal(state.model.paperProblems.length, 1)
+  assert.match(state.model.paperProblems[0].dir, /broken$/)
 })

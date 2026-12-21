@@ -1,12 +1,14 @@
-import type { DatasetData, HypothesisData, Issue, Obj, ProductData, QuestionData, SectionData, SourceData, StageEntry } from "../study/types.ts"
+import type { DatasetData, HypothesisData, Issue, Obj, PaperModel, ProductData, QuestionData, SectionData, SourceData, StageEntry } from "../study/types.ts"
 
 // The nodes and edges of the study map, read from the records by the viewer. Nothing is written back to the study.
 // Six columns from left to right: sources, hypotheses, questions, data, products and the report (see map.ts, which draws them).
 // A hypothesis leads to its questions, a question to the data it needs, data to the data it is derived from and to the products built from it. A product that answers a question
 // is joined to that question by an `answers` edge, so a product that answers several questions visibly joins them.
+// A paper is not a seventh column of the lineage. It is a separate document that draws on the study, so it is a block of its own to the right of the report (see map.ts): one card for the paper and one for each of its sections.
+// A section is joined to the report section it takes and to the objects it answers or uses, by edges that the map draws only while one end is lit.
 // Progress and gaps are only what the records and the Paperflow CLI report: the stage of a hypothesis, validation issues, stale or unfinished products.
 
-export type Column = "source" | "hypothesis" | "question" | "dataset" | "product" | "section"
+export type Column = "source" | "hypothesis" | "question" | "dataset" | "product" | "section" | "paper" | "paper_section"
 
 /** How serious the gaps of a node are, as the records label them: `bad` for an error or a hash mismatch, `warn` for any other gap, `clear` when none is recorded. */
 export type Tone = "bad" | "warn" | "clear"
@@ -22,6 +24,10 @@ export interface Gap {
 export interface GraphNode {
   id: string
   column: Column
+  /** What the card shows as its ID, when the ID of the node has to be told apart from another paper's (`PS-1`). */
+  tag?: string
+  /** For a paper and its sections: the slug of the paper, which groups them in the block. */
+  paper?: string
   title: string
   /** One short line at the bottom of the node. */
   info?: string
@@ -51,8 +57,8 @@ export interface GraphNode {
 export interface GraphEdge {
   from: string
   to: string
-  /** `answers` joins a question to a product that answers it; the other edges are lineage. */
-  rel?: "answers"
+  /** `answers` joins a question to a product that answers it; `paper` joins a study object to a section of a paper that draws on it; the other edges are lineage. */
+  rel?: "answers" | "paper"
 }
 
 export interface GraphData {
@@ -74,6 +80,9 @@ export interface GraphInput {
   hashIssues?: readonly Issue[]
   /** Page of an object, as a link. */
   href: (kind: Column, id: string) => string
+  /** The papers that draw on the study, and the page of a paper or of one of its sections. */
+  papers?: readonly PaperModel[]
+  paperHref?: (paper: PaperModel, section?: string) => string
 }
 
 /** Reads the nodes and edges out of the records of a study. A reference to an object that does not exist draws no edge. */
@@ -90,6 +99,9 @@ export function graphData(input: GraphInput): GraphData {
       ...hashes.map((i) => ({ label: "hash mismatch", detail: `${i.code}: ${i.message}` })),
     ]
   }
+  /** Section IDs (`PS-1`) by the papers that have them: when two papers have the same one, the node IDs carry the paper. */
+  const paperSectionIds = new Map<string, Set<string>>()
+  for (const paper of input.papers ?? []) for (const s of paper.sections) paperSectionIds.set(s.id, (paperSectionIds.get(s.id) ?? new Set<string>()).add(paper.slug))
   const nodes: GraphNode[] = []
   const edges = new Map<string, GraphEdge>()
   const ids = new Set<string>()
@@ -185,7 +197,78 @@ export function graphData(input: GraphInput): GraphData {
     for (const p of new Set([...(o.data.uses ?? []), ...(o.data.blocks ?? []).flatMap((b) => (b.product ? [b.product] : []))])) link(p, o.id)
   }
 
-  function link(from: string, to: string, rel?: "answers") {
+  for (const paper of input.papers ?? []) addPaper(paper)
+
+  /** The papers: a card for the paper, a card for each section, and an edge from every study object a section draws on. */
+  function addPaper(paper: PaperModel) {
+    const href = input.paperHref ?? (() => "#")
+    const sectionIds = new Set(paper.sections.map((s) => s.id))
+    // When any section ID of this paper is also one of another paper, every section of it carries the paper, so the IDs of one paper look alike.
+    const prefixed = paper.sections.some((s) => (paperSectionIds.get(s.id)?.size ?? 0) > 1)
+    const keyOf = (id: string) => (prefixed ? `${paper.slug}/${id}` : id)
+    /** Issues the validation names for a section, or whose message says it was found in one. Everything else belongs to the paper. */
+    const sectionOf = (i: Issue) => (i.id && sectionIds.has(i.id) ? i.id : /\bin (PS-\d+(?:\.\d+)*)\b/.exec(i.message)?.[1])
+    const gapOf = (i: Issue): Gap => ({ label: i.severity === "error" ? "error" : "warning", detail: `${i.code}: ${i.message}` })
+    const issues = [...paper.issues].sort((a, b) => Number(b.severity === "error") - Number(a.severity === "error"))
+    const pending = paper.reviews.filter((r) => r.disposition === "pending").length
+    const written = paper.sections.filter((s) => s.written).length
+    const snapshot = paper.snapshot ? `${paper.snapshot}${paper.changedSinceSnapshot.length > 0 ? `, ${paper.changedSinceSnapshot.length} changed since` : ", no change since"}` : "no snapshot yet"
+    const mounted = paper.mounted.length > 0 ? paper.mounted.join(", ") : "none"
+    const refs = (items: readonly string[]) => (items.length > 0 ? items.join(", ") : "none")
+
+    add({
+      id: `paper:${paper.slug}`,
+      column: "paper",
+      tag: paper.name,
+      paper: paper.slug,
+      title: paper.title,
+      info: `${written} of ${paper.sections.length} sections written · ${paper.snapshot ?? "no snapshot"}`,
+      text: paper.claim,
+      facts: [
+        { label: "Venue", value: paper.venue ?? "not set" },
+        { label: "Draws on", value: paper.mounted.length > 0 ? `this study (as ${mounted})${Object.keys(paper.studies).length > paper.mounted.length ? " and others" : ""}` : "other studies only" },
+        { label: "Scope", value: `${paper.selected.length} selected, ${paper.excluded.length} excluded` },
+        { label: "Snapshot", value: snapshot },
+        { label: "Reviews", value: paper.reviews.length === 0 ? "none yet" : `${paper.reviews.length}, ${pending} pending` },
+      ],
+      gaps: [
+        ...issues.filter((i) => sectionOf(i) === undefined).map(gapOf),
+        ...(pending > 0 ? [{ label: "reviews pending", detail: `${pending} review ${pending === 1 ? "comment is" : "comments are"} still pending.` }] : []),
+      ],
+      href: href(paper),
+    })
+    for (const s of paper.sections) {
+      const id = keyOf(s.id)
+      const own = s.content === "own" ? "own text" : s.content === "override" ? `own text for ${s.from ?? "a report section"}` : `${s.from ?? "a report section"} as it is`
+      add({
+        id,
+        column: "paper_section",
+        tag: s.id,
+        paper: paper.slug,
+        title: s.title,
+        info: `${s.kind} · ${own}`,
+        facts: [
+          { label: "Kind", value: s.kind },
+          { label: "Text", value: own },
+          { label: "Answers", value: refs(s.answers) },
+          { label: "Uses", value: refs(s.uses) },
+        ],
+        gaps: [
+          ...(s.written ? [] : [{ label: "not written", detail: `${s.id} has no text yet.` }]),
+          ...(s.changed ? [{ label: "changed", detail: `The text or what it draws on changed since snapshot ${paper.snapshot ?? "the last one"}.` }] : []),
+          ...issues.filter((i) => sectionOf(i) === s.id).map(gapOf),
+        ],
+        href: href(paper, s.id),
+      })
+      // `alias:ID` of the mounted study is an object of this study. Another alias is a study that is not attached, so there is nothing to join.
+      for (const ref of [s.from, ...s.answers, ...s.uses]) {
+        const colon = ref?.indexOf(":") ?? -1
+        if (ref && colon > 0 && paper.mounted.includes(ref.slice(0, colon))) link(ref.slice(colon + 1), id, "paper")
+      }
+    }
+  }
+
+  function link(from: string, to: string, rel?: "answers" | "paper") {
     edges.set(`${from}\0${to}`, rel ? { from, to, rel } : { from, to })
   }
   for (const h of hypotheses) {

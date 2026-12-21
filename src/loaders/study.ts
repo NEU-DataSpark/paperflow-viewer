@@ -2,6 +2,7 @@ import { resolve, sep } from "node:path"
 
 import type { Loader } from "astro/loaders"
 
+import { renderBlocks } from "../render/blocks.ts"
 import { loadStudy } from "../study/load.ts"
 import { buildPages } from "../study/pages.ts"
 
@@ -10,6 +11,8 @@ export interface StudyLoaderOptions {
   studyDir: string
   /** The Paperflow CLI. */
   bin: string
+  /** Folders with papers besides `papers/` in the study. They are watched too. */
+  paperDirs?: string[]
 }
 
 /** Paths inside the study that change without the study changing, or that Paperflow itself writes. Watching them would loop. */
@@ -30,7 +33,7 @@ export function studyLoader(options: StudyLoaderOptions): Loader {
 
       const sync = async () => {
         const started = Date.now()
-        const state = await loadStudy({ studyDir: root, bin: options.bin })
+        const state = await loadStudy({ studyDir: root, bin: options.bin, paperDirs: options.paperDirs })
         const pages = await buildPages(state, config.base)
         const seen = new Set<string>()
         for (const page of pages) {
@@ -46,10 +49,11 @@ export function studyLoader(options: StudyLoaderOptions): Loader {
           })
           seen.add(page.id)
           // Starlight reads the rendered HTML and its headings; the body is kept for tools that read the collection.
-          const digest = context.generateDigest(`${JSON.stringify(data)}\n${page.body}`)
+          const body = page.template === "splash" ? page.body : renderBlocks(page.body)
+          const digest = context.generateDigest(`${JSON.stringify(data)}\n${body}`)
           const existing = store.get(page.id)
           if (existing?.digest === digest && existing.rendered) continue
-          store.set({ id: page.id, data, body: page.body, filePath: `src/content/docs/${page.id}.md`, rendered: await context.renderMarkdown(page.body), digest })
+          store.set({ id: page.id, data, body, filePath: `src/content/docs/${page.id}.md`, rendered: await context.renderMarkdown(body), digest })
         }
         for (const id of store.keys()) if (!seen.has(id)) store.delete(id)
         logger.info(`${state.state === "ok" ? `read ${state.model.objects.length} objects` : state.state} in ${Date.now() - started} ms`)
@@ -78,15 +82,16 @@ export function studyLoader(options: StudyLoaderOptions): Loader {
 
       if (watcher) {
         let timer: NodeJS.Timeout | undefined
-        watcher.add(root)
+        const watched = [root, ...(options.paperDirs ?? []).map((d) => resolve(d))]
+        watcher.add(watched)
         watcher.on("all", (_event, path) => {
           const full = resolve(path)
-          if (full !== root && !full.startsWith(root + sep)) return
+          if (!watched.some((dir) => full === dir || full.startsWith(dir + sep))) return
           if (IGNORED.some((part) => `${full}/`.includes(part))) return
           clearTimeout(timer)
           timer = setTimeout(() => void schedule(), 250)
         })
-        logger.info(`watching ${root}`)
+        logger.info(`watching ${watched.join(", ")}`)
       }
     },
   }

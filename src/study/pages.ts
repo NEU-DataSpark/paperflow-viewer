@@ -7,6 +7,7 @@ import { graphData, type GraphData, type GraphNode } from "../derive/graph.ts"
 import { drawMap, gapLabel, mapLegend, STAGES, stageName } from "../derive/map.ts"
 import { checkText, gauge, observe, whereText, type Observation } from "../derive/rules.ts"
 import { cell, esc, formatValue, parseCsv } from "./format.ts"
+import { paperPages } from "./paper-pages.ts"
 import { insideStudy } from "./load.ts"
 import type { Column, DatasetData, HypothesisData, Kind, Obj, ProductData, ProductEnvelope, QuestionData, RuleData, RuleTest, SectionData, SourceData, StudyModel, StudyState } from "./types.ts"
 
@@ -37,12 +38,12 @@ export const SECTIONS = [
 
 const DIR: Partial<Record<Kind, string>> = Object.fromEntries(SECTIONS.map((s) => [s.kind, s.dir]))
 
-const slug = (id: string) => id.toLowerCase().replace(/[^a-z0-9_-]+/g, "-")
-const pageId = (kind: Kind, id: string) => `${DIR[kind]}/${slug(id)}`
+export const slug = (id: string) => id.toLowerCase().replace(/[^a-z0-9_-]+/g, "-")
+export const pageId = (kind: Kind, id: string) => `${DIR[kind]}/${slug(id)}`
 
-const clip = (text: string, length: number) => (text.length > length ? `${text.slice(0, length - 1).trimEnd()}…` : text)
+export const clip = (text: string, length: number) => (text.length > length ? `${text.slice(0, length - 1).trimEnd()}…` : text)
 const list = (items: readonly string[] | undefined) => (items && items.length > 0 ? items.join(", ") : "-")
-const code = (text: unknown) => `\`${String(text).replace(/`/g, "'")}\``
+export const code = (text: unknown) => `\`${String(text).replace(/`/g, "'")}\``
 
 function json(value: unknown): string {
   return `\`\`\`json\n${JSON.stringify(value, null, 2)}\n\`\`\``
@@ -52,18 +53,20 @@ function json(value: unknown): string {
 const answersOf = (p: Obj<ProductData>): string[] => [...new Set([...(p.data.declared?.answers ?? []), ...(p.data.envelope?.answers ?? [])])].sort()
 
 /** A Markdown table. A cell is already escaped by the caller (`cell`) or holds Markdown on purpose. */
-function table(headers: readonly string[], rows: readonly (readonly string[])[]): string {
+export function table(headers: readonly string[], rows: readonly (readonly string[])[]): string {
   if (rows.length === 0) return "_None._"
-  return [`| ${headers.join(" | ")} |`, `| ${headers.map(() => "---").join(" | ")} |`, ...rows.map((r) => `| ${r.join(" | ")} |`)].join("\n")
+  const lines = [`| ${headers.join(" | ")} |`, `| ${headers.map(() => "---").join(" | ")} |`, ...rows.map((r) => `| ${r.join(" | ")} |`)].join("\n")
+  // The wrapper makes the table a grid (src/render/blocks.ts, public/blocks.js); the blank lines keep the table Markdown.
+  return `<div class="pf-tablewrap pf-grid">\n\n${lines}\n\n</div>`
 }
 
-function badge(status: string | undefined): string {
+export function badge(status: string | undefined): string {
   const name = status ?? "none"
   return `<span class="pf-badge pf-${esc(name.replace(/[^a-z0-9_-]+/gi, "-").toLowerCase())}">${esc(name)}</span>`
 }
 
 /** A boxed note. Plain HTML on one line, so the Markdown processor leaves the (already escaped) text alone. */
-function note(kind: "note" | "caution" | "danger", title: string, text: string): string {
+export function note(kind: "note" | "caution" | "danger", title: string, text: string): string {
   return `<div class="pf-note pf-note-${kind}"><strong>${esc(title)}</strong> ${text}</div>`
 }
 
@@ -73,7 +76,7 @@ interface ProductTable {
 }
 
 /** Everything the page builders share: the model, the base path and a way to read files of the study. */
-class Context {
+export class Context {
   readonly byId = new Map<string, Obj>()
   readonly figures = new Map<string, { ref: string; recorded: string; shown: string }>()
   readonly model: StudyModel
@@ -96,8 +99,9 @@ class Context {
   link(id: string): string {
     const o = this.byId.get(id)
     if (!o) return code(id)
-    if (o.kind === "section") return `[${id}](${this.url("report")}#${slug(id)})`
-    return `[${id}](${this.url(pageId(o.kind, id))})`
+    // An entity: `public/blocks.js` shows a peek card for it and lights the same ID elsewhere on the page.
+    const href = o.kind === "section" ? `${this.url("report")}#${slug(id)}` : this.url(pageId(o.kind, id))
+    return `<a class="pf-ent" data-kind="${o.kind}" data-id="${esc(id)}" href="${href}">${esc(id)}</a>`
   }
 
   links(ids: readonly string[] | undefined): string {
@@ -172,6 +176,7 @@ function messagePage(title: string, kind: "caution" | "danger", message: string)
     ...SECTIONS.map((s): Page => ({ id: `${s.dir}/index`, title: s.label, label: `All ${s.label.toLowerCase()}`, order: 0, body: waiting })),
     { id: "verdicts", title: "Verdicts", order: 0, body: waiting },
     { id: "report", title: "Report", order: 0, body: waiting },
+    { id: "papers/index", title: "Papers", label: "All papers", order: 0, body: waiting },
   ]
 }
 
@@ -196,6 +201,11 @@ function overview(ctx: Context): Page {
     "",
   )
 
+  if (model.papers.length > 0)
+    out.push(
+      `${count(model.papers.length, "paper")} draw${model.papers.length === 1 ? "s" : ""} on this study: ${model.papers.map((p) => `[${esc(p.title)}](${ctx.url(`papers/${p.slug}`)})`).join(", ")}.`,
+      "",
+    )
   out.push(`The [map](${ctx.url("")}) draws these records as one graph you can drag, with the stage of each hypothesis, the questions it is split into, and what is missing.`, "")
 
   out.push("## Where each hypothesis stands", "", "The stage is the earliest step of the research cycle that is not finished. It is read from the records and judges nothing.", "")
@@ -259,6 +269,8 @@ function mapPage(ctx: Context): Page {
     issues: model.issues,
     hashIssues: model.verify.issues,
     href,
+    papers: model.papers,
+    paperHref: (paper, section) => ctx.url(`papers/${paper.slug}${section ? `/${slug(section)}` : ""}`),
   })
   const errors = model.issues.filter((i) => i.severity === "error").length
   const warnings = model.issues.length - errors
@@ -288,9 +300,21 @@ function mapPage(ctx: Context): Page {
   const gapItems = gapped.flatMap((n) =>
     n.gaps.map(
       (g) =>
-        `<li><button type="button" class="pf-locate" data-focus="${esc(n.id)}"><span class="pf-li-id">${esc(n.id)}</span> ${one(g.label)}</button>${nodeLink(n)}<div class="pf-li-why">${one(g.detail)}</div></li>`,
+        `<li><button type="button" class="pf-locate" data-focus="${esc(n.id)}"><span class="pf-li-id">${esc(n.tag ?? n.id)}</span> ${one(g.label)}</button>${nodeLink(n)}<div class="pf-li-why">${one(g.detail)}</div></li>`,
     ),
   )
+
+  const papers = data.nodes.filter((n) => n.column === "paper")
+  const paperItem = (n: GraphNode) => {
+    const paper = model.papers.find((p) => `paper:${p.slug}` === n.id)!
+    const pending = paper.reviews.filter((r) => r.disposition === "pending").length
+    const state = [
+      `${paper.sections.filter((x) => x.written).length} of ${paper.sections.length} sections written`,
+      paper.snapshot ? `snapshot ${paper.snapshot}` : "no snapshot",
+      pending > 0 ? `${pending} reviews pending` : "",
+    ].filter(Boolean)
+    return `<li><button type="button" class="pf-locate" data-focus="${esc(n.id)}"><span class="pf-li-id">${esc(n.tag ?? n.id)}</span> ${one(n.title)}</button>${nodeLink(n)}<div class="pf-li-why">${one(state.join(" · "))}</div></li>`
+  }
 
   const html = [
     `<div class="pf-map" data-study="${esc(model.info.name)}">`,
@@ -310,10 +334,11 @@ function mapPage(ctx: Context): Page {
     `<p class="pf-aside">A hypothesis stands at the earliest step of the research cycle that is not finished. This is read from the records and judges nothing.</p>`,
     ...stages.map((g) => group(g.st.label, g.items, g.st.key !== "done")),
     ...(unreported.length > 0 ? [group("Stage not reported", unreported, true)] : []),
+    ...(papers.length > 0 ? [`<details class="pf-group" open><summary>Papers <span class="pf-count">${papers.length}</span></summary><ul>${papers.map(paperItem).join("")}</ul></details>`] : []),
     gapItems.length > 0
       ? `<details class="pf-group" open><summary>Gaps <span class="pf-count">${gapItems.length}</span></summary><ul>${gapItems.join("")}</ul></details>`
       : `<p class="pf-aside">No gaps are recorded.</p>`,
-    `<details class="pf-group"><summary>Key</summary>${mapLegend()}</details>`,
+    `<details class="pf-group"><summary>Key</summary>${mapLegend(papers.length > 0)}</details>`,
     `</div>`,
     `</aside>`,
     `</div>`,
@@ -357,7 +382,7 @@ function testState(o: Observation): keyof typeof STATE_TEXT {
 /** An inline link to a question with its title, as plain HTML for a place that is not Markdown (a test card). */
 function questionAnchor(ctx: Context, id: string): string {
   const q = ctx.byId.get(id) as Obj<QuestionData> | undefined
-  return q ? `<a href="${esc(ctx.url(pageId("question", id)))}">${esc(id)}</a> ${esc(clip(q.data.title, 60))}` : `<code>${esc(id)}</code>`
+  return q ? `${ctx.link(id)} ${esc(clip(q.data.title, 60))}` : `<code>${esc(id)}</code>`
 }
 
 /** The questions of a hypothesis, or all of them, as a table: what is asked, how, with which data and which products answer it. */
@@ -398,7 +423,7 @@ async function ruleTests(ctx: Context, h: HypothesisData): Promise<string> {
           ? `${observation.rows} rows match`
           : esc(observation.reason)
     cards.push(
-      `<div class="pf-test pf-test-${state}"><div class="pf-test-head"><code>${esc(test.id)}</code>${test.question ? ` <span class="pf-test-question">${questionAnchor(ctx, test.question)}</span> ·` : ""} <a href="${esc(ctx.url(pageId("product", test.product)))}">${esc(test.product)}</a> · ${esc(whereText(test))} · <code>${esc(checkText(test))}</code></div><div class="pf-test-body">${gauge(observation) ?? ""}<span>observed ${observed} <span class="pf-badge pf-${state}">${STATE_TEXT[state]}</span></span></div></div>`,
+      `<div class="pf-test pf-test-${state}"><div class="pf-test-head"><code>${esc(test.id)}</code>${test.question ? ` <span class="pf-test-question">${questionAnchor(ctx, test.question)}</span> ·` : ""} ${ctx.link(test.product)} · ${esc(whereText(test))} · <code>${esc(checkText(test))}</code></div><div class="pf-test-body">${gauge(observation) ?? ""}<span>observed ${observed} <span class="pf-badge pf-${state}">${STATE_TEXT[state]}</span></span></div></div>`,
     )
   }
   const combine = (name: string, value: unknown): string => {
@@ -557,7 +582,7 @@ function csvTable(csv: string, limit: number, columns?: Column[]): string {
         `<tr>${header.map((name) => `<td${numericText(r[name] ?? "") ? ' class="pf-num"' : ""} data-sort="${esc(r[name] ?? "")}">${esc(formatValue(r[name] ?? "", info(name)))}</td>`).join("")}</tr>`,
     )
     .join("")
-  const html = `<div class="pf-tablewrap"><table class="pf-sortable"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`
+  const html = `<div class="pf-tablewrap pf-grid"><table class="pf-sortable"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`
   return rows.length > limit ? `${html}\n\n_Showing ${limit} of ${rows.length} rows._` : html
 }
 
@@ -570,7 +595,7 @@ function verifyBlock(path: string, sha256: string | undefined, bytes: Buffer | u
 }
 
 /** Headings of included Markdown move down so they do not compete with the page's own. */
-const demote = (markdown: string) => markdown.replace(/^(#{1,5})(\s)/gm, "$1#$2")
+export const demote = (markdown: string) => markdown.replace(/^(#{1,5})(\s)/gm, "$1#$2")
 
 async function datasetPage(ctx: Context, o: Obj<DatasetData>): Promise<Page> {
   const d = o.data
@@ -820,7 +845,7 @@ const TOKEN = /\{\{cite:([^}\s]+)\}\}|\{\{cell:([^#}\s]+)#([^@}]*)@([^}]+)\}\}|\
 const pop = (info: { title: string; lines?: string[]; code?: string }) => `data-pop="${esc(JSON.stringify(info))}"`
 
 /** Report prose: `{{cell:...}}` becomes the value read from the product, `{{cite:...}}` a link to the source. Both explain themselves on hover. */
-async function prose(ctx: Context, text: string): Promise<string> {
+export async function prose(ctx: Context, text: string, figures = ctx.figures): Promise<string> {
   const matches = [...text.matchAll(TOKEN)]
   let out = ""
   let last = 0
@@ -835,7 +860,7 @@ async function prose(ctx: Context, text: string): Promise<string> {
       const p = ctx.byId.get(product) as Obj<ProductData> | undefined
       const columnInfo = p?.data.envelope?.columns?.find((c) => c.name === column)
       const shown = recorded === "" ? "?" : formatValue(recorded, columnInfo)
-      ctx.figures.set(ref, { ref, recorded, shown })
+      figures.set(ref, { ref, recorded, shown })
       const lines = [
         `Recorded value: ${recorded === "" ? "none" : recorded}`,
         `Row ${key || "(single row)"}, column ${columnInfo?.label ?? column}`,
@@ -955,5 +980,7 @@ export async function buildPages(state: StudyState, base = "/"): Promise<Page[]>
     pages.push(indexPage(ctx, section.dir, section.label, section.kind, children), ...children)
   }
   pages.push(verdictsPage(ctx), await reportPage(ctx))
+  // After the report, which owns the table of numbers of the report: a paper keeps its own figures.
+  pages.push(...(await paperPages(ctx)))
   return pages
 }

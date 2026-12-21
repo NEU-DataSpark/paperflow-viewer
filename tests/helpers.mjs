@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 /** A small study on disk and a stand-in for the Paperflow CLI that answers `--json` from fixed data, so the tests do not need the real CLI. */
-export function fixture({ hostile = false } = {}) {
+export function fixture({ hostile = false, paper = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), "viewer-study-"))
   writeFileSync(join(root, "STUDY.yaml"), "name: demo\ntitle: Demo study\npurpose: A study for tests\nlanguage: en\n")
   mkdirSync(join(root, "products", "P-001"), { recursive: true })
@@ -104,13 +104,58 @@ export function fixture({ hostile = false } = {}) {
     validate: { issues: [{ code: "W-UNVERIFIED", severity: "warning", id: "S-001", file: "sources/S-001/source.yaml", message: "not verified" }] },
     verify: { ok: true, checked: 3, notChecked: [], issues: [] },
   }
+  // A paper that draws on this study: `studies: {demo: ../..}` is the attached study.
+  const paperAnswers = {}
+  if (paper) {
+    const dir = join(root, "papers", "demo-paper")
+    mkdirSync(join(dir, "reviews"), { recursive: true })
+    mkdirSync(join(dir, "snapshots"), { recursive: true })
+    writeFileSync(
+      join(dir, "PAPER.yaml"),
+      `name: demo-paper\ntitle: ${hostile ? "<script>alert(2)</script>" : "A paper about addition"}\nschema_version: "1.0"\nlanguage: en\nvenue: Example only\nstudies:\n  demo: ../..\n  other: ../../../elsewhere\n`,
+    )
+    writeFileSync(join(dir, "scope.yaml"), "schema_version: '1.0'\nmain_claim: Addition is associative.\nselected:\n  - {ref: demo:H-001, role: result}\nexcluded: []\n")
+    writeFileSync(join(dir, "materials.yaml"), "schema_version: '1.0'\nitems:\n  - {ref: demo:H-001, role: claim}\n  - {ref: demo:P-001, role: evidence, note: The table}\n")
+    writeFileSync(
+      join(dir, "outline.yaml"),
+      "schema_version: '1.0'\nsections:\n  - {id: PS-1, title: Introduction, kind: introduction, text: 'text.md#ps-1', uses: [demo:S-001]}\n  - {id: PS-2, title: Results, kind: results, from: demo:R-1, answers: [demo:H-001]}\n  - {id: PS-3, title: Discussion, kind: discussion, text: 'text.md#ps-3', answers: [demo:H-001, other:H-009]}\n",
+    )
+    writeFileSync(
+      join(dir, "text.md"),
+      "## ps-1\n\nAddition is associative ({{cite:demo:S-001}}).\n\n## ps-3\n\nWe drew {{cell:demo:P-001#integer@n}} triples, {{cell:other:P-001#integer@n}} elsewhere.\n",
+    )
+    writeFileSync(join(dir, "reviews", "V-001.yaml"), "id: V-001\nschema_version: '1.0'\non: v1\nlabel: R1\ngist: The sample is small.\nconcerns: [demo:P-001, PS-3]\ndisposition: pending\n")
+    writeFileSync(join(dir, "snapshots", "v1.yaml"), "schema_version: '1.0'\nversion: v1\nobjects: []\nsections: []\n")
+    paperAnswers.status = {
+      paper: "demo-paper",
+      studies: ["demo", "other"],
+      selected: [{ ref: "demo:H-001", role: "result" }],
+      excluded: [],
+      unaccounted: [],
+      inventory: 2,
+      unsorted: [],
+      sections: [
+        { id: "PS-1", title: "Introduction", kind: "introduction", content: "own", written: true },
+        { id: "PS-2", title: "Results", kind: "results", content: "report", written: true },
+        { id: "PS-3", title: "Discussion", kind: "discussion", content: "own", written: false },
+      ],
+      reviews: { pending: 1, addressed: 0, partly: 0, declined: 0 },
+      snapshot: "v1",
+      changedSinceSnapshot: ["PS-2"],
+      errors: 0,
+      warnings: 1,
+    }
+    paperAnswers.validate = { issues: [{ code: "W-UNVERIFIED", severity: "warning", id: "demo:S-001", file: "text.md", message: "demo:S-001 is cited in PS-1 but its source is not verified" }] }
+  }
   const bin = join(root, "fake-paperflow.mjs")
   writeFileSync(
     bin,
     `const [cmd, id] = process.argv.slice(2)
 const answers = ${JSON.stringify(answers)}
+const paperAnswers = ${JSON.stringify(paperAnswers)}
 const objects = ${JSON.stringify(objects)}
-if (cmd === "get") process.stdout.write(JSON.stringify(objects[id] ?? {}))
+if (cmd === "paper") process.stdout.write(JSON.stringify(paperAnswers[id] ?? {}))
+else if (cmd === "get") process.stdout.write(JSON.stringify(objects[id] ?? {}))
 else process.stdout.write(JSON.stringify(answers[cmd] ?? {}))
 `,
   )

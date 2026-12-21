@@ -6,6 +6,7 @@ import { graphData } from "../src/derive/graph.ts"
 import { drawMap, layout } from "../src/derive/map.ts"
 import { compare, gauge, observe } from "../src/derive/rules.ts"
 import { wrapText } from "../src/derive/text.ts"
+import { themeHue } from "../src/derive/theme.ts"
 
 const objects = [
   { id: "S-001", kind: "source", file: "", data: { csl: { title: "Source" }, type: "web" } },
@@ -191,4 +192,125 @@ await test("charts are drawn for measure columns only, with the recorded value a
 
 await test("text is wrapped and cut with an ellipsis", () => {
   assert.deepEqual(wrapText("one two three four", 60, 2), ["one two", "three…"])
+})
+
+await test("a hypothesis gets a fixed theme hue from the hash of its ID, and only a hypothesis does", () => {
+  assert.equal(themeHue("H-001"), themeHue("H-001"))
+  const hues = ["H-001", "H-002", "H-003", "H-004", "H-005"].map(themeHue)
+  for (const h of hues) assert.ok(Number.isInteger(h) && h >= 0 && h < 360)
+  assert.equal(new Set(hues).size, hues.length, "neighbouring IDs do not share a hue")
+  const svg = drawMap(graphData(input))
+  assert.equal(svg, drawMap(graphData(input)))
+  assert.match(svg, new RegExp(`<a class="pf-node pf-k-hypothesis[^"]*" style="--i:1;--th:${themeHue("H-001")}" data-id="H-001"`))
+  assert.equal((svg.match(/--th:/g) ?? []).length, 1)
+})
+
+const paper = (slug, ids = ["PS-1", "PS-2"], extra = {}) => ({
+  dir: `/papers/${slug}`,
+  slug,
+  name: slug,
+  title: `Paper ${slug}`,
+  venue: "Example",
+  studies: { s: "../.." },
+  mounted: ["s"],
+  claim: "A claim.",
+  selected: [],
+  excluded: [],
+  unaccounted: [],
+  materials: [],
+  sections: ids.map((id, i) => ({
+    id,
+    title: `Section ${id}`,
+    kind: i === 0 ? "introduction" : "results",
+    content: i === 0 ? "own" : "report",
+    written: true,
+    changed: false,
+    from: i === 0 ? undefined : "s:R-1",
+    answers: i === 0 ? [] : ["s:H-001", "x:H-001"],
+    uses: i === 0 ? ["s:S-001"] : ["s:P-001", "s:rule-name"],
+  })),
+  text: new Map(),
+  reviews: [],
+  snapshots: [],
+  snapshot: null,
+  changedSinceSnapshot: [],
+  issues: [],
+  ...extra,
+})
+
+await test("a paper is a block of its own: a card for the paper, a card for each section, and edges from what a section takes, answers and uses", () => {
+  const data = graphData({ ...input, papers: [paper("p")], paperHref: (p, s) => `/papers/${p.slug}/${s ?? ""}` })
+  const nodes = data.nodes.filter((n) => n.column === "paper" || n.column === "paper_section")
+  assert.deepEqual(
+    nodes.map((n) => [n.id, n.column, n.tag]),
+    [
+      ["paper:p", "paper", "p"],
+      ["PS-1", "paper_section", "PS-1"],
+      ["PS-2", "paper_section", "PS-2"],
+    ],
+  )
+  assert.equal(nodes[2].href, "/papers/p/PS-2")
+  const paperEdges = data.edges.filter((e) => e.rel === "paper").map((e) => `${e.from}>${e.to}`)
+  // A reference to another study, to a rule (not a node) and to an object that does not exist draws no edge.
+  assert.deepEqual(paperEdges, ["H-001>PS-2", "P-001>PS-2", "R-1>PS-2", "S-001>PS-1"])
+  assert.ok(data.nodes.find((n) => n.id === "H-001").down.includes("PS-2"))
+  assert.deepEqual(data.nodes.find((n) => n.id === "H-001").counts, { questions: 2, data: 2, products: 1 })
+})
+
+await test("what the records say about a paper is its gaps: not written, changed, pending reviews and the issues of the validation", () => {
+  const p = paper("p", ["PS-1", "PS-2"], {
+    snapshot: "v1",
+    changedSinceSnapshot: ["PS-2"],
+    reviews: [{ id: "V-001", gist: "x", concerns: [], changes: [], disposition: "pending" }],
+    issues: [
+      { code: "E-REF", severity: "error", id: "PS-1", message: "bad ref" },
+      { code: "W-UNVERIFIED", severity: "warning", id: "s:S-001", message: "s:S-001 is cited in PS-2 but its source is not verified" },
+      { code: "W-UNACCOUNTED", severity: "warning", id: "s:H-009", message: "s:H-009 is not accounted for" },
+    ],
+  })
+  p.sections[0].written = false
+  p.sections[1].changed = true
+  const data = graphData({ ...input, papers: [p] })
+  const gaps = (id) => data.nodes.find((n) => n.id === id).gaps.map((g) => g.label)
+  assert.deepEqual(gaps("PS-1"), ["not written", "error"])
+  assert.deepEqual(gaps("PS-2"), ["changed", "warning"])
+  assert.deepEqual(gaps("paper:p"), ["warning", "reviews pending"])
+  assert.equal(data.nodes.find((n) => n.id === "PS-1").tone, "bad")
+})
+
+await test("two papers with a section of the same ID keep their cards apart", () => {
+  const data = graphData({ ...input, papers: [paper("a"), paper("b", ["PS-1"])] })
+  const ids = data.nodes.filter((n) => n.column === "paper_section").map((n) => n.id)
+  assert.deepEqual(ids, ["a/PS-1", "a/PS-2", "b/PS-1"])
+  assert.equal(new Set(data.nodes.map((n) => n.id)).size, data.nodes.length)
+  assert.equal(data.nodes.find((n) => n.id === "b/PS-1").tag, "PS-1")
+})
+
+await test("the papers stand in a framed block to the right of the report, from the top, and do not change where the study sits", () => {
+  const plain = layout(graphData(input))
+  const data = graphData({ ...input, papers: [paper("a"), paper("b")] })
+  const { boxes, frames, width } = layout(data)
+  assert.equal(frames.length, 2)
+  const report = boxes.get("R-1")
+  for (const f of frames) assert.ok(f.x >= report.x + report.w + 100, "set apart by a wide gap")
+  for (const n of data.nodes.filter((n) => n.column === "paper" || n.column === "paper_section")) {
+    const b = boxes.get(n.id)
+    const f = frames.find((f) => f.paper === n.paper)
+    assert.ok(b.x > f.x && b.x + b.w < f.x + f.w && b.y > f.y && b.y + b.h < f.y + f.h, `${n.id} is inside its frame`)
+  }
+  assert.ok(frames[1].y >= frames[0].y + frames[0].h, "the frames do not overlap")
+  assert.ok(width > plain.width)
+  for (const id of ["S-001", "H-001", "R-1"]) assert.deepEqual(boxes.get(id), plain.boxes.get(id))
+  // The sections are tight and in reading order, like the outline of a document.
+  assert.ok(boxes.get("a/PS-1").y < boxes.get("a/PS-2").y)
+})
+
+await test("the map draws the paper block, and keeps its lines for the moment a card on either end is lit", () => {
+  const svg = drawMap(graphData({ ...input, papers: [paper("p")] }))
+  assert.match(svg, /<g class="pf-dock" data-paper="p">/)
+  assert.match(svg, /class="pf-node pf-k-paper_section pf-plain"[^>]*data-id="PS-2"/)
+  assert.match(svg, /class="pf-edge pf-edge-paper" data-from="R-1" data-to="PS-2"/)
+  assert.match(svg, /&quot;id&quot;:&quot;PS-2&quot;,&quot;kind&quot;:&quot;Paper section&quot;/)
+  assert.equal(drawMap(graphData({ ...input, papers: [paper("p")] })), svg, "the same bytes every time")
+  assert.doesNotMatch(drawMap(graphData(input)), /pf-dock/)
 })
