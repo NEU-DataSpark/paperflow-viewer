@@ -6,6 +6,15 @@ The page itself is written by `paperflow render`: overview, recorded verdicts, r
 
 ## Use
 
+The image is published to GitHub Container Registry as `ghcr.io/neu-dataspark/paperflow-viewer` (`edge` follows `main`, version tags `vX.Y.Z` give `X.Y.Z`, `X.Y` and `latest`).
+
+```bash
+# Build the page from a study and serve it on http://localhost:8080
+docker run --rm -p 8080:8080 -v /path/to/study:/study:ro ghcr.io/neu-dataspark/paperflow-viewer:edge
+```
+
+To build the image yourself:
+
 ```bash
 docker build -t paperflow-viewer .
 

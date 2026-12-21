@@ -24,8 +24,3 @@ jobs:
       - run: pnpm test
       - run: pnpm run check:registry
 
-  image:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: docker build -t paperflow-viewer .
