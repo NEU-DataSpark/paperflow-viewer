@@ -1,4 +1,4 @@
-# Builds the image on every pull request and publishes it to GHCR from `main` and from version tags.
+# Builds the image on every pull request, runs it against the demo study in both modes, and publishes it to GHCR from `main` and from version tags.
 #   ghcr.io/neu-dataspark/paperflow-viewer:edge     latest main
 #   ghcr.io/neu-dataspark/paperflow-viewer:sha-...  every main build
 #   ghcr.io/neu-dataspark/paperflow-viewer:1.2.3, 1.2, latest   a tag v1.2.3
@@ -15,7 +15,7 @@ on:
 
 env:
   IMAGE: ghcr.io/neu-dataspark/paperflow-viewer
-  PAPERFLOW_REF: ec257030b300f80cb91658f6ca340222a313a274
+  PAPERFLOW_REF: 9992aaa2ae8db6662d3681e493769bf5b08364fc
 
 permissions:
   contents: read
@@ -48,6 +48,21 @@ jobs:
             org.opencontainers.image.title=Paperflow Viewer
             org.opencontainers.image.description=Attach to a Paperflow study and serve or build its result page
             org.opencontainers.image.licenses=Apache-2.0
+      # Build once into the local Docker engine and run it against the demo study in both modes, before anything is published.
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: paperflow-viewer:smoke
+          build-args: |
+            PAPERFLOW_REF=${{ env.PAPERFLOW_REF }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - uses: actions/checkout@v7
+        with:
+          repository: NEU-DataSpark/paperflow-demo
+          path: demo-study
+      - run: scripts/smoke-image.sh paperflow-viewer:smoke demo-study
       - uses: docker/build-push-action@v7
         with:
           context: .
