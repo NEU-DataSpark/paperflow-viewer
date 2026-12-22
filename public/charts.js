@@ -224,6 +224,7 @@
           pfRaw: rows.map((r) => r[y.column]),
           pfColumn: y.column,
           pfX: rows.map((r) => r[xName]),
+          pfSeries: part.name,
           yAxisID,
           borderColor: rgb(color),
           backgroundColor: rgb(color, spec.type === "bar" ? 0.75 : spec.type === "bubble" ? 0.45 : 1),
@@ -318,7 +319,58 @@
     const canvas = el.querySelector("canvas")
     if (!canvas || typeof Chart === "undefined") return
     charts.get(el)?.destroy()
-    charts.set(el, new Chart(canvas, config(data, theme(el))))
+    const cfg = config(data, theme(el))
+    cfg.options.onHover = (_event, active, chart) => lightRows(el, chart, active)
+    charts.set(el, new Chart(canvas, cfg))
+    linkRows(el)
+  }
+
+  // In a figure card the values a chart draws sit beside it. A row and a mark are the same recorded cell: hovering one lights the other.
+  // A row is matched by its recorded x and series value, read as text, so nothing is recomputed.
+  const rowsOf = (el) => [...(el.closest(".pf-figcard")?.querySelectorAll(".pf-figtable tbody tr[data-x]") ?? [])]
+  const xAt = (chart, ds, j) => ds.pfX?.[j] ?? chart.data.labels?.[j]
+  const matches = (chart, ds, j, row) => String(xAt(chart, ds, j)) === row.dataset.x && (row.dataset.series === undefined || ds.pfSeries === undefined || String(ds.pfSeries) === row.dataset.series)
+
+  function lightRows(el, chart, active) {
+    const rows = rowsOf(el)
+    for (const row of rows) {
+      const lit = active.some((a) => {
+        const ds = chart.data.datasets[a.datasetIndex]
+        return ds && !ds.pfHidden && matches(chart, ds, a.index, row)
+      })
+      row.classList.toggle("pf-lit", lit)
+    }
+  }
+
+  function linkRows(el) {
+    const rows = rowsOf(el)
+    if (rows.length === 0 || el.dataset.pfLinked) return
+    el.dataset.pfLinked = "1"
+    el.querySelector("canvas")?.addEventListener("mouseleave", () => rows.forEach((r) => r.classList.remove("pf-lit")))
+    for (const row of rows) {
+      row.addEventListener("mouseenter", () => {
+        const chart = charts.get(el)
+        if (!chart) return
+        const active = []
+        chart.data.datasets.forEach((ds, i) => {
+          if (ds.pfHidden || !chart.isDatasetVisible(i)) return
+          ds.data.forEach((_, j) => {
+            if (matches(chart, ds, j, row)) active.push({ datasetIndex: i, index: j })
+          })
+        })
+        chart.setActiveElements(active)
+        const first = active[0] && chart.getDatasetMeta(active[0].datasetIndex).data[active[0].index]
+        chart.tooltip?.setActiveElements(active, first ? { x: first.x, y: first.y } : { x: 0, y: 0 })
+        chart.update()
+      })
+      row.addEventListener("mouseleave", () => {
+        const chart = charts.get(el)
+        if (!chart) return
+        chart.setActiveElements([])
+        chart.tooltip?.setActiveElements([], { x: 0, y: 0 })
+        chart.update()
+      })
+    }
   }
 
   function drawAll() {

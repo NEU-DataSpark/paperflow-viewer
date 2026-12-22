@@ -335,6 +335,20 @@ await test("the caveats of a product list its warnings first and keep every limi
   )
 })
 
+await test("a product page opens on its figures: each chart beside the values it draws, then the caveats, the questions and the full table", async () => {
+  const body = pageOf(await pinned(await loadStudy(fixture())), "products/p-001").body
+  const at = (text) => body.indexOf(text)
+  for (const heading of ["## Figures", "## Caveats", "## Questions answered", "## Data", "## Lineage"]) assert.ok(at(heading) > 0, heading)
+  assert.ok(at("## Figures") < at("## Caveats") && at("## Caveats") < at("## Questions answered") && at("## Questions answered") < at("## Data"))
+  assert.doesNotMatch(body, /## Charts/)
+  assert.match(
+    body,
+    /<figure class="pf-figure pf-chartjs-fig pf-figcard not-content" id="chart-rate-by-domain"><figcaption><span class="pf-figcard-title">Rate by domain<\/span><span class="pf-figcard-read">One bar per domain;/,
+  )
+  assert.match(body, /<tr data-x="integer"><td>integer<\/td><td class="pf-num">31\.5%<\/td><\/tr>/)
+  assert.match(body, /H-001 threshold <span class="pf-figcard-at">at y = 10\.0%<\/span>/)
+})
+
 await test("the overview links to the list of each kind of record with its count", async () => {
   const body = pageOf(await pinned(await loadStudy(fixture())), "overview").body
   assert.match(body, /<nav class="pf-index not-content" aria-label="Records of the study">/)

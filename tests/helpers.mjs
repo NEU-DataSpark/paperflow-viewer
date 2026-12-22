@@ -94,6 +94,17 @@ export function fixture({ hostile = false, paper = false, legacy = false, noTeam
           built_by: "alice",
           built_at: "2026-12-03",
           columns: [{ name: "rate", format: "0.0%" }],
+          charts: [
+            {
+              id: "rate-by-domain",
+              type: "bar",
+              title: "Rate by domain",
+              alt: "One bar per domain; the integer rate is above the 10% line.",
+              x: { column: "domain" },
+              y: [{ column: "rate" }],
+              references: [{ axis: "y", value: 0.1, label: "H-001 threshold" }],
+            },
+          ],
           limits: [{ text: "Sample only", severity: "warn" }],
         },
       },

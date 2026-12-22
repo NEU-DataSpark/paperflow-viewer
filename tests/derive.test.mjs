@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { chartFigure, defaultCharts, productChartData } from "../src/derive/charts.ts"
+import { chartCard, chartFigure, defaultCharts, productChartData } from "../src/derive/charts.ts"
 import { graphData } from "../src/derive/graph.ts"
 import { drawMap, layout } from "../src/derive/map.ts"
 import { compare, gauge, observe } from "../src/derive/rules.ts"
@@ -234,6 +234,38 @@ await test("declared charts win over defaults and carry only the cells they name
   const [fallback] = productChartData([], rows, columns, ["k"])
   assert.equal(fallback.declared, false)
   assert.match(chartFigure(fallback), /Default chart: the product declares no charts\./)
+})
+
+await test("a chart card lists only the drawn rows of the columns it names, keyed for the hover link, and escapes what it shows", () => {
+  const columns = [
+    { name: "speed", role: "key" },
+    { name: "segments", role: "key" },
+    { name: "wer", role: "measure", format: "0.0%" },
+    { name: "saved", role: "measure", format: "0.0%" },
+  ]
+  const rows = [
+    { speed: "2", segments: "1", wer: "0.05", saved: "" },
+    { speed: "2", segments: "4", wer: "", saved: "0.3" },
+    { speed: "3", segments: "4", wer: "", saved: "0.35" },
+  ]
+  const spec = {
+    id: "saved",
+    type: "line",
+    title: "Saved <by> segments",
+    alt: "Lines of saved time",
+    x: { column: "segments", scale: "linear" },
+    y: [{ column: "saved" }],
+    series: "speed",
+    references: [{ axis: "y", value: 0.4, label: "H-002 needs 40%" }],
+  }
+  const [chart] = productChartData([spec], rows, columns, ["speed", "segments"])
+  const html = chartCard(chart)
+  assert.ok(!html.includes("\n"))
+  assert.match(html, /Saved &lt;by&gt; segments/)
+  assert.equal((html.match(/<tr data-x=/g) ?? []).length, 2)
+  assert.match(html, /<tr data-x="4" data-series="3"><td class="pf-num">3<\/td><td class="pf-num">4<\/td><td class="pf-num">35\.0%<\/td><\/tr>/)
+  assert.match(html, /H-002 needs 40% <span class="pf-figcard-at">at y = 40\.0%<\/span>/)
+  assert.doesNotMatch(html, /Default chart/)
 })
 
 await test("text is wrapped and cut with an ellipsis", () => {

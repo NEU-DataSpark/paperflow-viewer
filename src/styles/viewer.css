@@ -1151,12 +1151,12 @@
 /* A figure card on the page of a product: the title and its reading on top, the chart, and beside it the values it draws. One card per row, so a
    chart keeps its width; the values go under the chart when the card is narrow. A lit row and a lit mark are the same recorded cell. */
 .pf-charts:has(> .pf-figcard) {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
 }
 .pf-figcard {
   container-type: inline-size;
+  min-width: 0;
   padding: 0.75rem 0.9rem;
-  overflow: visible;
 }
 .pf-figcard figcaption {
   display: flex;
@@ -1181,7 +1181,7 @@
 }
 @container (min-width: 46rem) {
   .pf-figcard-body {
-    grid-template-columns: minmax(0, 1.7fr) minmax(15rem, 1fr);
+    grid-template-columns: minmax(0, 1.6fr) minmax(16rem, 1fr);
     align-items: start;
   }
   .pf-figcard .pf-chartjs {
@@ -1220,6 +1220,7 @@
   padding: 0.2rem 0.45rem;
   border: 0;
   border-bottom: 1px solid var(--sl-color-hairline);
+  line-height: 1.35;
   text-align: left;
   white-space: nowrap;
 }
@@ -1229,8 +1230,12 @@
   background: var(--sl-color-bg-nav);
   color: var(--sl-color-gray-2);
   font-weight: 600;
+  white-space: normal;
+  vertical-align: bottom;
+  min-width: 4.5rem;
 }
-.pf-figtable td.pf-num {
+.pf-figtable td.pf-num,
+.pf-figtable th.pf-num {
   text-align: right;
 }
 .pf-figtable tbody tr {

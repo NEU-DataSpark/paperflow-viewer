@@ -112,12 +112,14 @@ const CARD_ROWS = 30
  */
 export function chartCard(chart: ChartData): string {
   const { spec } = chart
-  const names = specColumns(spec)
+  // The series first, then x, then what is measured: a row reads as "for this series, at this x, these values".
+  const names = specColumns(spec).sort((a, b) => Number(b === spec.series) - Number(a === spec.series))
   const measures = spec.y.map((y) => y.column)
   const column = (name: string) => chart.columns.find((c) => c.name === name)
   const drawn = chart.rows.filter((r) => measures.some((m) => isNumber(r[m])))
   const shown = drawn.slice(0, CARD_ROWS)
-  const head = names.map((n) => `<th scope="col" title="${esc(n)}">${esc(column(n)?.label ?? n)}</th>`).join("")
+  const numeric = (n: string) => shown.length > 0 && shown.every((r) => (r[n] ?? "").trim() === "" || isNumber(r[n]))
+  const head = names.map((n) => `<th scope="col"${numeric(n) ? ' class="pf-num"' : ""} title="${esc(n)}">${esc(column(n)?.label ?? n)}</th>`).join("")
   const body = shown
     .map((r) => {
       const attrs = ` data-x="${esc(r[spec.x.column] ?? "")}"${spec.series ? ` data-series="${esc(r[spec.series] ?? "")}"` : ""}`
