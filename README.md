@@ -68,6 +68,15 @@ The folder mounted at `/study` is the root of the study (it has `STUDY.yaml`). T
 
 The image builds the Paperflow CLI from its repository rather than from npm, so it can follow a commit that is not released yet. Pin it for a reproducible image: `docker build --build-arg PAPERFLOW_REF=<tag-or-commit> -t paperflow-viewer .`.
 
+To try local changes before they are pushed, build the image from the local checkouts and install it on this machine:
+
+```bash
+scripts/install-local.sh                      # or: pnpm run install:local
+PAPERFLOW_VIEWER_IMAGE=paperflow-viewer:local paperflow viewer /path/to/study --no-update
+```
+
+The script takes the viewer from this working tree and the Paperflow CLI from a Paperflow checkout next to it (`../paperflow`), uncommitted changes included, and builds the CLI inside the image as the published image does. It tags the result `paperflow-viewer:local` in the store of the first working container program (Docker, then Podman, as `paperflow viewer` picks them). `--paperflow <dir>`, `--tag <image>` and `--runtime docker|podman` change that. It uses its own tag, never the published one, so `paperflow viewer` cannot replace it with a pull; `--no-update` stops that command from trying to pull it.
+
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `STUDY_DIR` | `/study` | Root of the study |

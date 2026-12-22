@@ -13,6 +13,7 @@
     "check": "vp check",
     "typecheck": "astro sync && tsc --noEmit",
     "check:registry": "node scripts/check-registry-neutrality.mjs",
+    "install:local": "sh scripts/install-local.sh",
     "test": "node --test \"tests/*.test.mjs\""
   },
   "dependencies": {

@@ -26,9 +26,10 @@ A Docker image that attaches to a Paperflow study (mounted at `/study`) and serv
 | `src/loaders/study.ts` | Astro content loader for the `docs` collection; watches the study and syncs on change |
 | `src/content.config.ts`, `astro.config.mjs` | The collection and the Starlight sidebar. Every sidebar slug must have a page in every state, or Starlight fails (`messagePage` covers the states without a study) |
 | `src/styles/viewer.css`, `src/styles/blocks.css` | Badges, notes and figures; the blocks of a page (sections, entities, peek card, grids) |
-| `Dockerfile`, `docker/entrypoint.sh` | Image: builds the CLI from `PAPERFLOW_REPO` at `PAPERFLOW_REF`, modes `serve` and `build` |
+| `Dockerfile`, `docker/entrypoint.sh` | Image: builds the CLI from `PAPERFLOW_REPO` at `PAPERFLOW_REF` (stage `paperflow-src`), modes `serve` and `build` |
 | `tests/` | `node --test` with a stand-in CLI (`tests/helpers.mjs`); the `.ts` sources are imported directly, so they use only syntax that Node can strip (no parameter properties, no enums) |
 | `scripts/smoke-image.sh` | Runs a built image against a study in `build` and `serve` mode. `publish-image.yml` runs it against `paperflow-demo` before publishing; run it locally with `scripts/smoke-image.sh <image> <study-dir>` |
+| `scripts/install-local.sh` | Builds the image from this working tree and a local Paperflow checkout (`../paperflow`, uncommitted changes included) and tags it `paperflow-viewer:local` in Docker or Podman. It replaces the Dockerfile stage `paperflow-src` with `--build-context paperflow-src=<dir>` (source under `<dir>/paperflow`); CI keeps the default stage, which fetches `PAPERFLOW_REF` |
 | `scripts/check-registry-neutrality.mjs` | Copy of the guard used in the other Paperflow repositories |
 | `.gitea/workflows/sync-main.yml` | NAS to GitHub, `main` only. Needs the secret `GH_SYNC_TOKEN` |
 
