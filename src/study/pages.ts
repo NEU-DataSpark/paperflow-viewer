@@ -2,11 +2,12 @@ import { existsSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import { extname, posix } from "node:path"
 
-import { barCharts } from "../derive/charts.ts"
+import { chartCard, chartFigure, productChartData } from "../derive/charts.ts"
 import { graphData, type GraphData, type GraphNode } from "../derive/graph.ts"
 import { drawMap, gapLabel, mapLegend, STAGES, stageName } from "../derive/map.ts"
 import { checkText, gauge, observe, whereText, type Observation } from "../derive/rules.ts"
 import { dateState, localDate, timeline } from "../derive/schedule.ts"
+import { themeHue } from "../derive/theme.ts"
 import { cell, esc, formatValue, parseCsv } from "./format.ts"
 import { paperPages } from "./paper-pages.ts"
 import { insideStudy } from "./load.ts"
@@ -189,6 +190,90 @@ export class Context {
   staleReason(id: string): string | undefined {
     return this.model.stale.find((s) => s.id === id)?.reason
   }
+
+  private graphCache?: GraphData
+  private nodes?: Map<string, GraphNode>
+
+  /** The study as the map reads it: nodes with their gaps, tone and stage, and the edges between them. Read once, shared by the map and the record heads. */
+  graph(): GraphData {
+    if (!this.graphCache) {
+      const model = this.model
+      this.graphCache = graphData({
+        title: model.info.title,
+        objects: model.objects,
+        stale: model.stale,
+        stages: model.stages.hypotheses,
+        issues: model.issues,
+        hashIssues: model.verify.issues,
+        href: (kind, id) => (kind === "section" ? `${this.url("report")}#${slug(id)}` : this.url(pageId(kind as Kind, id))),
+        papers: model.papers,
+        paperHref: (paper, section) => this.url(`papers/${paper.slug}${section ? `/${slug(section)}` : ""}`),
+      })
+    }
+    return this.graphCache
+  }
+
+  /** The node of an object on the map, when the map draws it. */
+  node(id: string): GraphNode | undefined {
+    this.nodes ??= new Map(this.graph().nodes.map((n) => [n.id, n]))
+    return this.nodes.get(id)
+  }
+}
+
+// --- Record head ----------------------------------------------------------------------------------------------------------------------------
+
+const KIND_LABEL: Partial<Record<Kind, string>> = { source: "Source", hypothesis: "Hypothesis", question: "Question", dataset: "Dataset", rule: "Rule", product: "Product" }
+
+interface Head {
+  /** Status badges, already HTML. */
+  badges: string[]
+  /** Label and value (already HTML) of the facts the records give for this object. Empty values are left out. */
+  facts?: [string, string | undefined][]
+  /** The recorded verdict of a hypothesis: it tints the head as it tints the card on the map. */
+  verdict?: string
+  /** The stage of a hypothesis, as `paperflow status` reports it. */
+  stage?: { key: string; skill: string; reason: string }
+}
+
+/** The stage track of a hypothesis: the seven steps of the research cycle, done, current and ahead, as on its card on the map. */
+export function stageTrack(key: string): string {
+  const current = STAGES.findIndex((s) => s.key === key)
+  const items = STAGES.map((s, i) => {
+    const state = key === "done" || i < current ? "done" : i === current ? "now" : "ahead"
+    return `<li class="pf-seg pf-seg-${state}"${state === "now" ? ' aria-current="step"' : ""}>${esc(s.label)}</li>`
+  })
+  return `<ol class="pf-track" aria-label="Stage ${esc(stageName(key))}${current >= 0 ? `, step ${current + 1} of ${STAGES.length}` : ""}">${items.join("")}</ol>`
+}
+
+/**
+ * The head of the page of a record: what kind of record it is, its badges, its stage and next skill, its gaps and a few facts, all read from the records.
+ * It is the card of the object on the map, close up: the verdict tints it, a gap takes its border. One line of HTML, so the Markdown processor leaves it alone.
+ */
+export function recordHead(ctx: Context, kind: Kind, id: string, head: Head): string {
+  const node = ctx.node(id)
+  const gaps = node?.gaps ?? []
+  const facts = (head.facts ?? []).filter((f): f is [string, string] => f[1] !== undefined && f[1] !== "")
+  const verdict = head.verdict && head.verdict !== "untested" ? head.verdict : undefined
+  const attrs = [
+    `class="pf-head not-content${verdict ? ` pf-v-${esc(verdict)}` : ""}"`,
+    `data-kind="${kind}"`,
+    `data-tone="${node?.tone ?? "clear"}"`,
+    kind === "hypothesis" ? `style="--th: ${themeHue(id)}"` : "",
+  ].filter(Boolean)
+  const out: string[] = [`<div ${attrs.join(" ")}>`]
+  out.push(`<div class="pf-head-top"><span class="pf-head-kind">${esc(KIND_LABEL[kind] ?? kind)}</span>${head.badges.filter(Boolean).join(" ")}</div>`)
+  if (head.stage) {
+    out.push(stageTrack(head.stage.key))
+    const skill = head.stage.key === "done" || head.stage.skill === "none" ? "" : `<code>${esc(head.stage.skill)}</code> `
+    out.push(`<p class="pf-head-next"><span class="pf-head-label">${head.stage.key === "done" ? "Done" : "Next"}</span> ${skill}${esc(head.stage.reason)}</p>`)
+  }
+  if (gaps.length > 0)
+    out.push(
+      `<ul class="pf-head-gaps" aria-label="Gaps the records show">${gaps.map((g) => `<li><span class="pf-gap-pill" data-tone="${node?.tone ?? "warn"}">${esc(g.label)}</span> ${esc(g.detail)}</li>`).join("")}</ul>`,
+    )
+  if (facts.length > 0) out.push(`<dl class="pf-head-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join("")}</dl>`)
+  out.push("</div>")
+  return out.join("")
 }
 
 // --- Messages -------------------------------------------------------------------------------------------------------------------------------
@@ -223,8 +308,20 @@ function overview(ctx: Context): Page {
 
   const out: string[] = []
   if (model.info.purpose) out.push(esc(model.info.purpose), "")
+  // The records of the study, one link per kind to its list: a count, not a score.
+  const index: [Kind, number, string, string, string][] = [
+    ["source", ctx.of("source").length, "source", "sources", "sources"],
+    ["hypothesis", hypotheses.length, "hypothesis", "hypotheses", "hypotheses"],
+    ["question", ctx.of("question").length, "question", "questions", "questions"],
+    ["dataset", ctx.of("dataset").length, "dataset", "datasets", "data"],
+    ["rule", ctx.of("rule").length, "rule", "rules", "rules"],
+    ["product", ctx.of("product").length, "product", "products", "products"],
+    ["section", ctx.of("section").length, "report section", "report sections", "report"],
+  ]
   out.push(
-    `<p class="pf-counts">Study <code>${esc(model.info.name)}</code>: ${count(ctx.of("source").length, "source")}, ${count(hypotheses.length, "hypothesis", "hypotheses")}, ${count(ctx.of("question").length, "question")}, ${count(ctx.of("dataset").length, "dataset")}, ${count(ctx.of("rule").length, "rule")}, ${count(ctx.of("product").length, "product")}, ${count(ctx.of("section").length, "report section")}.</p>`,
+    `<nav class="pf-index not-content" aria-label="Records of the study"><span class="pf-index-study">Study <code>${esc(model.info.name)}</code></span>${index
+      .map(([kind, n, one, many, dir]) => `<a class="pf-index-item" data-kind="${kind}" href="${ctx.url(dir)}"><span class="pf-index-n">${n}</span> ${n === 1 ? one : many}</a>`)
+      .join("")}</nav>`,
     "",
   )
   if (errors.length > 0) out.push(note("danger", `${count(errors.length, "error")} in the study.`, "The records below may be incomplete until these are fixed."), "")
@@ -292,18 +389,7 @@ const ICON = {
 /** The home page: the study as a map to drag around, with where each hypothesis stands beside it. Plain HTML without blank lines, so the Markdown processor leaves it alone. */
 function mapPage(ctx: Context): Page {
   const { model } = ctx
-  const href = (kind: string, id: string) => (kind === "section" ? `${ctx.url("report")}#${slug(id)}` : ctx.url(pageId(kind as Kind, id)))
-  const data: GraphData = graphData({
-    title: model.info.title,
-    objects: model.objects,
-    stale: model.stale,
-    stages: model.stages.hypotheses,
-    issues: model.issues,
-    hashIssues: model.verify.issues,
-    href,
-    papers: model.papers,
-    paperHref: (paper, section) => ctx.url(`papers/${paper.slug}${section ? `/${slug(section)}` : ""}`),
-  })
+  const data = ctx.graph()
   const errors = model.issues.filter((i) => i.severity === "error").length
   const warnings = model.issues.length - errors
   const base = { title: model.info.title, description: model.info.purpose, order: 0, template: "splash" as const }
@@ -393,18 +479,28 @@ function sourcePage(ctx: Context, o: Obj<SourceData>): Page {
     .filter((h) => h.data.basis?.some((b) => b.source === o.id))
     .map((h) => h.id)
   const rows: [string, string][] = [
-    ["Type", cell(s.type ?? "-")],
-    ["Status", cell(s.status ?? "-")],
     ["Verified", s.verified ? `${badge(s.verified.status)} ${cell([s.verified.by, s.verified.date, s.verified.method].filter(Boolean).join(", "))}` : badge("unverified")],
     ["Link", s.url ? `<${s.url}>` : "-"],
     ["Accessed", cell(s.accessed ?? "-")],
     ["Stored copy", s.copy ? `${code(s.copy.file ?? "")} (sha256 ${code((s.copy.sha256 ?? "").slice(0, 12))})` : "link only"],
     ["License note", cell(s.license_note ?? "-")],
     ["Tags", cell(list(s.tags))],
-    ["Basis of", ctx.links(citedBy)],
   ]
   const title = s.csl?.title ?? o.id
-  return { id: pageId("source", o.id), title: `${o.id} ${title}`, label: `${o.id} ${clip(title, 60)}`, order: 0, body: table(["Field", "Value"], rows) }
+  const head = recordHead(ctx, "source", o.id, {
+    badges: [s.verified ? badge(s.verified.status) : badge("unverified"), s.status ? badge(s.status) : ""],
+    facts: [
+      ["Type", s.type ? esc(s.type) : undefined],
+      ["Basis of", citedBy.length > 0 ? ctx.links(citedBy) : undefined],
+    ],
+  })
+  return {
+    id: pageId("source", o.id),
+    title: `${o.id} ${title}`,
+    label: `${o.id} ${clip(title, 60)}`,
+    order: 0,
+    body: `${head}\n\n${table(["Field", "Value"], rows)}`,
+  }
 }
 
 // --- Decision rule, read against the data ---------------------------------------------------------------------------------------------------------
@@ -448,7 +544,7 @@ async function ruleTests(ctx: Context, h: HypothesisData): Promise<string> {
   const tests: RuleTest[] = rule?.tests ?? []
   if (tests.length === 0) return `Supported if ${code(JSON.stringify(rule?.support_if ?? null))}; refuted if ${code(JSON.stringify(rule?.refute_if ?? null))}.`
   const states = new Map<string, keyof typeof STATE_TEXT>()
-  const cards: string[] = []
+  const rows = new Map<string, string>()
   for (const test of tests) {
     const observation = observe(test, (await ctx.table(test.product))?.rows)
     const state = testState(observation)
@@ -460,20 +556,33 @@ async function ruleTests(ctx: Context, h: HypothesisData): Promise<string> {
         : observation.state === "ambiguous"
           ? `${observation.rows} rows match`
           : esc(observation.reason)
-    cards.push(
-      `<div class="pf-test pf-test-${state}"><div class="pf-test-head"><code>${esc(test.id)}</code>${test.question ? ` <span class="pf-test-question">${questionAnchor(ctx, test.question)}</span> ·` : ""} ${ctx.link(test.product)} · ${esc(whereText(test))} · <code>${esc(checkText(test))}</code></div><div class="pf-test-body">${gauge(observation) ?? ""}<span>observed ${observed} <span class="pf-badge pf-${state}">${STATE_TEXT[state]}</span></span></div></div>`,
+    rows.set(
+      test.id,
+      `<div class="pf-test pf-test-${state}"><code class="pf-test-id">${esc(test.id)}</code><div class="pf-test-what">${test.question ? `<span class="pf-test-question">${questionAnchor(ctx, test.question)}</span>` : ""}<span class="pf-test-where">${ctx.link(test.product)} · ${esc(whereText(test))} · <code>${esc(checkText(test))}</code></span></div><div class="pf-test-gauge">${gauge(observation) ?? ""}</div><div class="pf-test-obs"><span class="pf-test-label">observed</span> ${observed} <span class="pf-badge pf-${state}">${STATE_TEXT[state]}</span></div></div>`,
     )
   }
+  const spec = (value: unknown) => {
+    const v = (value ?? {}) as { all?: string[]; any?: string[] }
+    const mode = v.all ? "all" : v.any ? "any" : undefined
+    return { mode, ids: v.all ?? v.any }
+  }
   const combine = (name: string, value: unknown): string => {
-    const spec = (value ?? {}) as { all?: string[]; any?: string[] }
-    const mode = spec.all ? "all" : spec.any ? "any" : undefined
-    const ids = spec.all ?? spec.any
+    const { mode, ids } = spec(value)
     if (!mode || !ids) return `${name} <code>${esc(JSON.stringify(value ?? null))}</code>`
     return `${name} ${mode} of ${ids.map((id) => `<span class="pf-chip pf-${states.get(id) ?? "missing"}">${esc(id)}</span>`).join(" ")}`
   }
+  // The tests are set in the groups the rule names, in the order it names them; a test the rule names twice is shown in the first group. Each group lists its tests; it does not add them up.
+  const shown = new Set<string>()
+  const group = (name: string, value: unknown, side: string): string => {
+    const ids = (spec(value).ids ?? []).filter((id) => rows.has(id) && !shown.has(id))
+    ids.forEach((id) => shown.add(id))
+    return `<div class="pf-test-group" data-side="${side}"><p class="pf-test-group-head">${combine(name, value)}</p>${ids.map((id) => rows.get(id)).join("")}</div>`
+  }
+  const groups = [group("Supported if", rule?.support_if, "support"), group("Refuted if", rule?.refute_if, "refute")]
+  const rest = tests.filter((t) => !shown.has(t.id))
+  if (rest.length > 0) groups.push(`<div class="pf-test-group" data-side="other"><p class="pf-test-group-head">Other tests</p>${rest.map((t) => rows.get(t.id)).join("")}</div>`)
   return [
-    `<div class="pf-tests">${cards.join("")}</div>`,
-    `<p>${combine("Supported if", rule?.support_if)}; ${combine("refuted if", rule?.refute_if)}.</p>`,
+    `<div class="pf-tests not-content">${groups.join("")}</div>`,
     `<p class="pf-aside">Each test is read alone against the data now in its product, to show how far the observed value is from the threshold. The verdict above is the one recorded by ${esc(h.verdict?.judged_by ?? "its actor")}; the viewer does not combine tests into a verdict.</p>`,
   ].join("\n")
 }
@@ -485,12 +594,22 @@ async function hypothesisPage(ctx: Context, o: Obj<HypothesisData>): Promise<Pag
   const stage = ctx.model.stages.hypotheses.find((s) => s.id === o.id)
   const rule = h.decision_rule
   const out: string[] = []
-  if (h.statement) out.push(esc(h.statement), "")
-  if (h.prediction) out.push(`**Prediction.** ${esc(h.prediction)}`, "")
   out.push(
-    `<p class="pf-status">${stage ? `${badge(stageName(stage.stage))} ${esc(stage.reason)}${stage.assignee ? ` · assigned to ${esc(stage.assignee)}` : ""}${stage.due ? ` · due ${dueText(stage.due, ctx.today)}` : ""} · ` : ""}${badge(h.lifecycle ?? "draft")}${h.registered_at ? ` registered ${esc(h.registered_at)}` : ""}${h.drafted_by ? ` · drafted by ${esc(h.drafted_by)}${h.drafted_at ? ` on ${esc(h.drafted_at)}` : ""}` : ""}</p>`,
+    recordHead(ctx, "hypothesis", o.id, {
+      badges: [badge(h.verdict?.status ?? "untested"), badge(h.lifecycle ?? "draft")],
+      verdict: h.verdict?.status,
+      stage: stage ? { key: stage.stage, skill: stage.skill, reason: stage.reason } : undefined,
+      facts: [
+        ["Assigned to", stage?.assignee ? esc(stage.assignee) : undefined],
+        ["Due", stage?.due ? dueText(stage.due, ctx.today) : undefined],
+        ["Registered", h.registered_at ? esc(h.registered_at) : undefined],
+        ["Drafted by", h.drafted_by ? `${esc(h.drafted_by)}${h.drafted_at ? ` on ${esc(h.drafted_at)}` : ""}` : undefined],
+      ],
+    }),
     "",
   )
+  if (h.statement) out.push(esc(h.statement), "")
+  if (h.prediction) out.push(`**Prediction.** ${esc(h.prediction)}`, "")
 
   out.push("## Verdict", "")
   if (h.verdict) {
@@ -549,14 +668,21 @@ async function hypothesisPage(ctx: Context, o: Obj<HypothesisData>): Promise<Pag
 function questionPage(ctx: Context, o: Obj<QuestionData>): Page {
   const q = o.data
   const out: string[] = []
-  if (q.question) out.push(`**${esc(q.question)}**`, "")
+  const hypothesis = q.hypothesis ? (ctx.byId.get(q.hypothesis) as Obj<HypothesisData> | undefined) : undefined
   out.push(
-    `<p class="pf-status">${badge(q.status ?? "active")}${q.drafted_by ? ` drafted by ${esc(q.drafted_by)}${q.drafted_at ? ` on ${esc(q.drafted_at)}` : ""}` : ""}${q.superseded_by ? ` · superseded by ${esc(q.superseded_by)}` : ""}</p>`,
+    recordHead(ctx, "question", o.id, {
+      badges: [badge(q.status ?? "active")],
+      facts: [
+        ["Part of", q.hypothesis ? `${ctx.link(q.hypothesis)} ${hypothesis ? badge(hypothesis.data.verdict?.status ?? "untested") : ""}` : undefined],
+        ["Drafted by", q.drafted_by ? `${esc(q.drafted_by)}${q.drafted_at ? ` on ${esc(q.drafted_at)}` : ""}` : undefined],
+        ["Superseded by", q.superseded_by ? ctx.link(q.superseded_by) : undefined],
+      ],
+    }),
     "",
   )
+  if (q.question) out.push(`**${esc(q.question)}**`, "")
   if (q.approach) out.push(`**Approach.** ${esc(q.approach)}`, "")
 
-  const hypothesis = q.hypothesis ? (ctx.byId.get(q.hypothesis) as Obj<HypothesisData> | undefined) : undefined
   const siblings = q.hypothesis ? ctx.questionsOf(q.hypothesis).filter((x) => x.id !== o.id) : []
   const products = ctx.answeredBy(o.id)
   out.push("## Where it sits", "")
@@ -643,11 +769,19 @@ async function datasetPage(ctx: Context, o: Obj<DatasetData>): Promise<Page> {
   const dir = posix.dirname(o.file)
   const out: string[] = []
   out.push(
+    recordHead(ctx, "dataset", o.id, {
+      badges: [d.status ? badge(d.status) : ""],
+      facts: [
+        ["Collected", d.collected_at ? `${esc(d.collected_at)}${d.collected_by ? ` by ${esc(d.collected_by)}` : ""}` : undefined],
+        ["Needed by", ctx.neededBy(o.id).length > 0 ? ctx.links(ctx.neededBy(o.id).map((q) => q.id)) : undefined],
+      ],
+    }),
+    "",
+  )
+  out.push(
     table(
       ["Field", "Value"],
       [
-        ["Status", cell(d.status ?? "-")],
-        ["Needed by", ctx.links(ctx.neededBy(o.id).map((q) => q.id))],
         ["Derived from", ctx.links(d.derived_from)],
         [
           "Source of",
@@ -658,7 +792,6 @@ async function datasetPage(ctx: Context, o: Obj<DatasetData>): Promise<Page> {
               .map((x) => x.id),
           ),
         ],
-        ["Collected", cell(d.collected_at ? `${d.collected_at}${d.collected_by ? ` by ${d.collected_by}` : ""}` : "-")],
         ["Raw data", cell(d.raw ? `${d.raw.storage ?? "git"}${d.raw.readonly ? ", read-only" : ""}${d.raw.uri ? `, ${d.raw.uri}` : ""}` : "-")],
         ["Collect with", d.method?.collect ? code(d.method.collect) : "-"],
         ["Derived with", d.derive?.command ? code(d.derive.command) : "-"],
@@ -717,7 +850,16 @@ function rulePage(ctx: Context, o: Obj<RuleData>): Page {
     .of<ProductData>("product")
     .filter((p) => (p.data.declared?.rules ?? []).some((x) => x.split("@")[0] === o.id))
     .map((p) => p.id)
-  const out: string[] = [`Version ${r.version ?? "?"}${r.status ? `, ${esc(r.status)}` : ""}. Used by ${ctx.links(usedBy)}.`, ""]
+  const out: string[] = [
+    recordHead(ctx, "rule", o.id, {
+      badges: [r.status ? badge(r.status) : ""],
+      facts: [
+        ["Version", esc(String(r.version ?? "?"))],
+        ["Used by", ctx.links(usedBy)],
+      ],
+    }),
+    "",
+  ]
   out.push("## Definitions", "", json(r.definitions ?? {}), "", "## Parameters", "", json(r.params ?? {}), "")
   if ((r.cites ?? []).length > 0) out.push("## Cites", "", (r.cites ?? []).map((c) => `- ${ctx.link(c.source)} ${esc(c.role ?? "")}`).join("\n"), "")
   if ((r.changes ?? []).length > 0)
@@ -767,27 +909,45 @@ async function productTable(ctx: Context, o: Obj<ProductData>, limit: number, ve
   return verify ? `${table}\n\n${verifyBlock(output.path, output.sha256, bytes)}` : table
 }
 
-/** Bar charts of the measure columns of a table product, drawn from its cells. */
-async function productCharts(ctx: Context, o: Obj<ProductData>): Promise<string> {
+/**
+ * The charts of a product, drawn by Chart.js from its cells: the ones it declares in `charts`, else defaults for a table. `only` keeps one declared chart.
+ */
+async function productCharts(ctx: Context, o: Obj<ProductData>, only?: string, figure: typeof chartFigure = chartFigure): Promise<string> {
   const e = o.data.envelope
-  if (!e?.columns || (e.kind ?? o.data.declared?.kind) !== "table") return ""
+  if (!e?.columns) return ""
+  const declared = (e.charts ?? []).filter((c) => only === undefined || c.id === only)
+  if (declared.length === 0 && (only !== undefined || (e.kind ?? o.data.declared?.kind) !== "table")) return ""
   const rows = (await ctx.table(o.id))?.rows
-  const charts = rows ? barCharts(rows, e.columns, e.key) : []
+  const charts = rows ? productChartData(declared, rows, e.columns, e.key) : []
   if (charts.length === 0) return ""
-  return `<div class="pf-charts">${charts.map((c) => `<figure class="pf-figure"><figcaption>${esc(c.column.label ?? c.column.name)}</figcaption>${c.svg}</figure>`).join("")}</div>`
+  return `<div class="pf-charts">${charts.map(figure).join("")}</div>`
 }
 
-/** Notes that travel with a product wherever it is shown: not `ok`, stale, and its limits. Nothing is hidden. */
-function productNotes(ctx: Context, o: Obj<ProductData>): string {
+/**
+ * Notes that travel with a product wherever it is shown: not `ok`, stale, and its limits. Nothing is hidden: the warnings come first, in the warning tone,
+ * and the other limits follow as a plain list, so a long list of limits does not bury the text of the page. `part` keeps the reliability note
+ * (`status`) or the caveats (`limits`), so the page of the product can set its figures between them.
+ */
+function productNotes(ctx: Context, o: Obj<ProductData>, part?: "status" | "limits"): string {
   const e = o.data.envelope
-  if (!e) return note("caution", `${o.id} has not been built.`, "")
+  if (!e) return part === "limits" ? "" : note("caution", `${o.id} has not been built.`, "")
   const out: string[] = []
   const stale = ctx.staleReason(o.id)
-  if (e.status !== "ok" || stale) {
+  if (part !== "limits" && (e.status !== "ok" || stale)) {
     const reasons = [e.status !== "ok" ? `Status ${e.status}${e.status_note ? `: ${e.status_note}` : ""}` : "", stale ? `Stale: ${stale}` : ""].filter(Boolean).join(". ")
     out.push(note("caution", `${o.id} is not fully reliable.`, esc(reasons)))
   }
-  for (const l of e.limits ?? []) out.push(note(l.severity === "warn" ? "caution" : "note", l.severity === "warn" ? "Warning:" : "Limit:", esc(l.text)))
+  const limits = part === "status" ? [] : (e.limits ?? [])
+  const warnings = limits.filter((l) => l.severity === "warn")
+  const others = limits.filter((l) => l.severity !== "warn")
+  if (limits.length > 0) {
+    const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`
+    const head = [warnings.length > 0 ? count(warnings.length, "warning") : "", others.length > 0 ? count(others.length, "limit") : ""].filter(Boolean).join(" · ")
+    const list = (items: typeof limits, kind: string) => (items.length === 0 ? "" : `<ul class="pf-caveats-${kind}">${items.map((l) => `<li>${esc(l.text)}</li>`).join("")}</ul>`)
+    out.push(
+      `<div class="pf-caveats not-content" role="note" aria-label="Caveats of ${esc(o.id)}"><p class="pf-caveats-head"><strong>Caveats of ${esc(o.id)}</strong> <span>${head}, as the product records them</span></p>${list(warnings, "warn")}${list(others, "limit")}</div>`,
+    )
+  }
   return out.join("\n\n")
 }
 
@@ -796,13 +956,32 @@ async function productPage(ctx: Context, o: Obj<ProductData>): Promise<Page> {
   const declared = o.data.declared
   const title = e?.title ?? o.id
   const out: string[] = []
-  if (e?.question) out.push(`**Question.** ${esc(e.question)}`, "")
   out.push(
-    `<p class="pf-status">${badge(e?.status ?? "not built")} ${esc(e?.kind ?? declared?.kind ?? "")}${e?.built_at ? ` · built ${esc(e.built_at)}${e.built_by ? ` by ${esc(e.built_by)}` : ""}` : ""}${ctx.staleReason(o.id) ? ` · ${badge("stale")}` : ""}</p>`,
-    "",
-    productNotes(ctx, o),
+    recordHead(ctx, "product", o.id, {
+      badges: [badge(e?.status ?? "not built"), ctx.staleReason(o.id) ? badge("stale") : ""],
+      facts: [
+        ["Kind", (e?.kind ?? declared?.kind) ? esc(e?.kind ?? declared?.kind ?? "") : undefined],
+        ["Built", e?.built_at ? `${esc(e.built_at)}${e.built_by ? ` by ${esc(e.built_by)}` : ""}` : undefined],
+        ["Answers", answersOf(o).length > 0 ? ctx.links(answersOf(o)) : undefined],
+      ],
+    }),
     "",
   )
+  if (e?.question) out.push(`**Question.** ${esc(e.question)}`, "")
+  out.push(productNotes(ctx, o, "status"), "")
+  // The figures come first: the analysis is read from them. Each chart sits beside the values it draws; the caveats, the questions and the
+  // full table follow, so the text that qualifies a figure is one step below it, not a screen above it.
+  const image = await productImage(ctx, o)
+  const hasData = e?.outputs?.some((x) => x.role === "data") ?? false
+  const charts = hasData ? await productCharts(ctx, o, undefined, chartCard) : ""
+  if (image || charts) {
+    out.push("## Figures", "")
+    if (charts) out.push("Drawn by the viewer from the cells of the data table: each mark is a recorded value. Hover a mark to light its row, or a row to light its mark.", "")
+    if (image) out.push(image, "")
+    if (charts) out.push(charts, "")
+  }
+  const caveats = productNotes(ctx, o, "limits")
+  if (caveats) out.push("## Caveats", "", caveats, "")
   const answers = answersOf(o)
   if (answers.length > 0) {
     out.push("## Questions answered", "")
@@ -818,13 +997,7 @@ async function productPage(ctx: Context, o: Obj<ProductData>): Promise<Page> {
       "",
     )
   }
-  const image = await productImage(ctx, o)
-  if (image) out.push(image, "")
-  if (e?.outputs?.some((x) => x.role === "data")) {
-    const charts = await productCharts(ctx, o)
-    if (charts) out.push("## Charts", "", "Drawn by the viewer from the cells of the table below. Each bar is a recorded value.", "", charts, "")
-    out.push("## Data", "", "Select a column header to sort.", "", await productTable(ctx, o, 100), "")
-  }
+  if (hasData) out.push("## Data", "", "Every recorded row. Select a column header to sort.", "", await productTable(ctx, o, 100), "")
   out.push("## Lineage", "")
   out.push(
     table(
@@ -942,11 +1115,15 @@ async function reportPage(ctx: Context): Promise<Page> {
       else if (block.product && !product) out.push(`_${esc(block.product)} does not exist._`, "")
       else if (product) {
         const image = block.as === "image" || block.as === "chart"
+        // A chart block draws the charts the product declares (or the one it names); a product with a drawn chart output and no declaration shows the drawing.
+        const declared = block.as === "chart" && (product.data.envelope?.charts ?? []).length > 0 ? await productCharts(ctx, product, block.chart) : ""
         // The overview product is the study map of the home page; a second copy would repeat the element IDs of the SVG.
         if (product.data.envelope?.kind === "study-overview") out.push(`The study overview is drawn on the [map](${ctx.url("")}).`, "")
         else
           out.push(
-            image ? await productImage(ctx, product) : `${await productTable(ctx, product, 100, false)}\n\n_${product.id}: ${esc(product.data.envelope?.title ?? "")}_ (${ctx.link(product.id)})`,
+            declared ||
+              (block.chart ? `_${esc(product.id)} declares no chart ${esc(block.chart)}._` : "") ||
+              (image ? await productImage(ctx, product) : `${await productTable(ctx, product, 100, false)}\n\n_${product.id}: ${esc(product.data.envelope?.title ?? "")}_ (${ctx.link(product.id)})`),
             "",
             productNotes(ctx, product),
             "",

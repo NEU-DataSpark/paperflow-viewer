@@ -1,0 +1,725 @@
+/* The reading pages: tokens, the head of a record, the tests of a rule, caveats, the page title, the theme switch and the move from page to page.
+   The map keeps its own styles (viewer.css); these follow the same ladder, so a verdict, a gap or a kind has the same colour on the map and on a page.
+   Colour still only says what the records say: a verdict fills, a gap takes the border, a kind is a dot or the chip of an ID, the accent is lineage blue. */
+
+/* --- Tokens --------------------------------------------------------------------------------------------------------------------------------- */
+:root {
+  --pf-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Dark theme (Starlight's default): deep tints, light ink. */
+  --pf-bg-l: 0.3;
+  --pf-bg-c: 0.055;
+  --pf-line-l: 0.74;
+  --pf-line-c: 0.14;
+  --pf-ink-l: 0.96;
+  --pf-ink-c: 0.015;
+  --pf-ink2-l: 0.83;
+  --pf-ink2-c: 0.045;
+  --pf-lineage: oklch(0.8 0.13 250);
+  /* The accent is the lineage blue of the map. */
+  --sl-color-accent-low: oklch(0.32 0.08 255);
+  --sl-color-accent: oklch(0.62 0.17 255);
+  --sl-color-accent-high: oklch(0.86 0.08 250);
+  accent-color: var(--sl-color-accent);
+  caret-color: var(--sl-color-accent-high);
+  scrollbar-color: var(--sl-color-gray-4) transparent;
+}
+:root[data-theme="light"] {
+  --pf-bg-l: 0.955;
+  --pf-bg-c: 0.04;
+  --pf-line-l: 0.5;
+  --pf-line-c: 0.15;
+  --pf-ink-l: 0.22;
+  --pf-ink-c: 0.03;
+  --pf-ink2-l: 0.38;
+  --pf-ink2-c: 0.05;
+  --pf-lineage: oklch(0.5 0.19 255);
+  --sl-color-accent-low: oklch(0.93 0.04 255);
+  --sl-color-accent: oklch(0.5 0.19 255);
+  --sl-color-accent-high: oklch(0.36 0.15 260);
+  caret-color: var(--sl-color-accent);
+}
+::selection {
+  background: color-mix(in oklch, var(--sl-color-accent) 38%, transparent);
+}
+
+/* The hue of each kind of record. It is used for a dot or the chip of an ID, never for a fill that could be read as a verdict. */
+[data-kind="source"] {
+  --kh: 200;
+}
+[data-kind="hypothesis"] {
+  --kh: 290;
+}
+[data-kind="question"] {
+  --kh: 255;
+}
+[data-kind="dataset"] {
+  --kh: 170;
+}
+[data-kind="rule"] {
+  --kh: 340;
+}
+[data-kind="product"] {
+  --kh: 130;
+}
+[data-kind="section"],
+[data-kind="paper"] {
+  --kh: 225;
+}
+
+/* --- Badges: the same ladder as the cards of the map, in both themes ------------------------------------------------------------------------- */
+/* --k is 1 for a status that has a colour and 0 for a neutral one, so every badge stays readable in both themes. */
+.pf-badge,
+.pf-chip {
+  --h: 250;
+  --k: 0;
+  border: 1px solid oklch(var(--pf-line-l) calc(var(--pf-line-c) * var(--k)) var(--h) / calc(0.55 + 0.45 * var(--k)));
+  background: oklch(var(--pf-bg-l) calc(var(--pf-bg-c) * var(--k)) var(--h));
+  color: oklch(var(--pf-ink-l) calc(var(--pf-ink-c) * var(--k)) var(--h));
+  font-variant-numeric: tabular-nums;
+}
+.pf-badge {
+  padding: 0 0.6em;
+  font-size: var(--sl-text-xs);
+  font-weight: 550;
+  line-height: 1.75;
+  letter-spacing: 0.01em;
+}
+:is(.pf-badge, .pf-chip):is(.pf-supported, .pf-valid, .pf-done, .pf-ok, .pf-hashes-ok, .pf-none-stale, .pf-registered, .pf-on-time, .pf-finished, .pf-verified) {
+  --h: 150;
+  --k: 1;
+}
+:is(.pf-badge, .pf-chip):is(.pf-refuted, .pf-invalid, .pf-error, .pf-hash-mismatch, .pf-failed, .pf-overdue) {
+  --h: 25;
+  --k: 1;
+}
+:is(.pf-badge, .pf-chip).pf-mixed {
+  --h: 310;
+  --k: 1;
+}
+:is(.pf-badge, .pf-chip):is(.pf-not_supported, .pf-not-supported, .pf-stale, .pf-warning, .pf-partial, .pf-late, .pf-changed) {
+  --h: 55;
+  --k: 1;
+}
+:is(.pf-badge, .pf-chip):is(.pf-inconclusive, .pf-unverified, .pf-draft) {
+  --h: 95;
+  --k: 1;
+}
+/* A test that meets its threshold is a reading of the data, not a verdict, so it takes the lineage blue. */
+:is(.pf-badge, .pf-chip).pf-met {
+  --h: 250;
+  --k: 1;
+}
+:is(.pf-badge, .pf-chip).pf-unmet {
+  border-style: dashed;
+}
+
+/* --- Page title ----------------------------------------------------------------------------------------------------------------------------- */
+h1.pf-title {
+  margin-top: 1rem;
+  color: var(--sl-color-white);
+  font-size: clamp(1.7rem, 1.1rem + 1.1vw, 2.35rem);
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.pf-title-id {
+  display: inline-block;
+  margin-inline-end: 0.55em;
+  padding: 0.18em 0.6em;
+  border: 1px solid oklch(var(--pf-line-l) var(--pf-line-c) var(--kh, 250));
+  border-radius: 0.5rem;
+  background: oklch(var(--pf-bg-l) calc(var(--pf-bg-c) * 0.7) var(--kh, 250));
+  color: oklch(var(--pf-ink-l) var(--pf-ink-c) var(--kh, 250));
+  font-family: var(--sl-font-mono);
+  font-size: 0.46em;
+  font-weight: 600;
+  letter-spacing: 0;
+  vertical-align: 0.32em;
+  white-space: nowrap;
+}
+
+/* --- Kind dots: entity links, the index of the overview, the sidebar ------------------------------------------------------------------------ */
+.pf-ent[data-kind]::before,
+.pf-index-item::before,
+.pf-head-kind::before {
+  content: "";
+  display: inline-block;
+  width: 0.42em;
+  height: 0.42em;
+  margin-inline-end: 0.35em;
+  border-radius: 50%;
+  background: oklch(var(--pf-line-l) var(--pf-line-c) var(--kh, 250));
+  vertical-align: 0.12em;
+}
+.sidebar-content a:is([href*="/sources/"], [href*="/hypotheses/"], [href*="/questions/"], [href*="/data/"], [href*="/rules/"], [href*="/products/"], [href*="/papers/"]) {
+  --kh: 250;
+}
+.sidebar-content a[href*="/sources/"] {
+  --kh: 200;
+}
+.sidebar-content a[href*="/hypotheses/"] {
+  --kh: 290;
+}
+.sidebar-content a[href*="/questions/"] {
+  --kh: 255;
+}
+.sidebar-content a[href*="/data/"] {
+  --kh: 170;
+}
+.sidebar-content a[href*="/rules/"] {
+  --kh: 340;
+}
+.sidebar-content a[href*="/products/"] {
+  --kh: 130;
+}
+.sidebar-content a[href*="/papers/"] {
+  --kh: 225;
+}
+.sidebar-content a:is([href*="/sources/"], [href*="/hypotheses/"], [href*="/questions/"], [href*="/data/"], [href*="/rules/"], [href*="/products/"], [href*="/papers/"]) > span::before {
+  content: "";
+  display: inline-block;
+  width: 0.4rem;
+  height: 0.4rem;
+  margin-inline-end: 0.5rem;
+  border-radius: 50%;
+  background: oklch(var(--pf-line-l) var(--pf-line-c) var(--kh));
+  vertical-align: 0.1em;
+}
+.sidebar-content a[aria-current="page"],
+.sidebar-content a[aria-current="page"]:hover,
+.sidebar-content a[aria-current="page"]:focus {
+  background: color-mix(in oklch, var(--sl-color-accent) 22%, transparent);
+  color: var(--sl-color-white);
+  font-weight: 600;
+}
+.sidebar-content a {
+  transition: background-color 160ms var(--pf-ease);
+}
+
+/* --- Head of a record ----------------------------------------------------------------------------------------------------------------------- */
+.pf-head {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0.25rem 0 1.75rem;
+  padding: 0.9rem 1.1rem 1rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.75rem;
+  background: var(--sl-color-bg);
+}
+/* A hypothesis has a hue of its own on the map; its card keeps it as the border. */
+.pf-head[data-kind="hypothesis"] {
+  border-color: oklch(var(--pf-line-l) calc(var(--pf-line-c) * 0.6) var(--th, 250));
+}
+/* The verdict takes the fill. */
+.pf-head[class*="pf-v-"] {
+  background: color-mix(in oklch, oklch(var(--pf-bg-l) var(--pf-bg-c) var(--h, 250)) 72%, var(--sl-color-bg));
+}
+/* A gap takes the border. */
+.pf-head[data-tone="warn"] {
+  border-color: oklch(var(--pf-line-l) var(--pf-line-c) 55);
+  border-width: 2px;
+}
+.pf-head[data-tone="bad"] {
+  border-color: oklch(var(--pf-line-l) var(--pf-line-c) 25);
+  border-width: 2px;
+}
+.pf-head-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.pf-head-kind {
+  margin-inline-end: 0.35rem;
+  color: var(--sl-color-gray-2);
+  font-size: var(--sl-text-sm);
+  font-weight: 600;
+}
+.pf-track {
+  display: flex;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pf-seg {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-top: 0.5rem;
+  overflow: hidden;
+  border-top: 4px solid var(--sl-color-gray-5);
+  color: var(--sl-color-gray-3);
+  font-size: var(--sl-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pf-seg:first-child {
+  border-start-start-radius: 2px;
+}
+.pf-seg-done {
+  border-top-color: var(--sl-color-gray-2);
+  color: var(--sl-color-gray-2);
+}
+.pf-seg-now {
+  border-top-color: var(--pf-lineage);
+  color: var(--sl-color-white);
+  font-weight: 650;
+}
+.pf-head-next {
+  margin: 0;
+  color: var(--sl-color-gray-2);
+  font-size: var(--sl-text-sm);
+}
+.pf-head-label {
+  margin-inline-end: 0.35rem;
+  color: var(--sl-color-white);
+  font-weight: 650;
+}
+.pf-head code,
+.pf-tests code,
+.pf-caveats code,
+.pf-index code {
+  padding: 0.05em 0.35em;
+  border-radius: 0.5rem;
+  background: var(--sl-color-gray-6);
+  font-family: var(--sl-font-mono);
+  font-size: 0.875em;
+  overflow-wrap: anywhere;
+}
+.pf-head-gaps {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--sl-text-sm);
+}
+.pf-gap-pill {
+  --h: 55;
+  display: inline-block;
+  margin-inline-end: 0.35rem;
+  padding: 0 0.55em;
+  border: 1px solid oklch(var(--pf-line-l) var(--pf-line-c) var(--h));
+  border-radius: 0.5rem;
+  color: oklch(var(--pf-ink-l) var(--pf-ink-c) var(--h));
+  font-size: var(--sl-text-xs);
+  font-weight: 600;
+  line-height: 1.7;
+}
+.pf-gap-pill[data-tone="bad"] {
+  --h: 25;
+}
+.pf-head-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 0.6rem 1.5rem;
+  margin: 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid color-mix(in oklch, var(--sl-color-gray-5) 70%, transparent);
+}
+.pf-head-facts > div {
+  min-width: 0;
+}
+.pf-head-facts dt {
+  margin: 0;
+  color: var(--sl-color-gray-3);
+  font-size: var(--sl-text-xs);
+  font-weight: 500;
+}
+.pf-head-facts dd {
+  margin: 0.1rem 0 0;
+  color: var(--sl-color-white);
+  font-size: var(--sl-text-sm);
+  overflow-wrap: anywhere;
+}
+
+/* --- Tests of a decision rule: a row each, set in the groups the rule names ----------------------------------------------------------------- */
+.pf-tests {
+  display: grid;
+  gap: 1rem;
+  margin: 0.75rem 0;
+  container: pf-tests / inline-size;
+}
+.pf-test-group {
+  overflow: hidden;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.75rem;
+}
+.pf-test-group-head {
+  margin: 0;
+  padding: 0.55rem 0.95rem;
+  border-bottom: 1px solid var(--sl-color-gray-5);
+  background: var(--sl-color-gray-6);
+  color: var(--sl-color-white);
+  font-size: var(--sl-text-sm);
+  font-weight: 600;
+}
+.pf-test-group-head .pf-chip {
+  margin-inline: 0.1rem;
+  font-weight: 500;
+}
+.pf-tests .pf-test {
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr) minmax(10rem, 15rem) 11.5rem;
+  gap: 0.35rem 1rem;
+  align-items: center;
+  margin: 0;
+  padding: 0.6rem 0.95rem;
+  border: 0;
+  border-top: 1px solid color-mix(in oklch, var(--sl-color-gray-5) 70%, transparent);
+  border-radius: 0;
+  background: transparent;
+  transition: background-color 160ms var(--pf-ease);
+}
+.pf-tests .pf-test-group-head + .pf-test {
+  border-top: 0;
+}
+.pf-tests .pf-test:hover {
+  background: color-mix(in oklch, var(--sl-color-gray-6) 45%, transparent);
+}
+.pf-tests .pf-test-met {
+  background: color-mix(in oklch, var(--pf-lineage) 7%, transparent);
+}
+.pf-test-id {
+  justify-self: start;
+  font-weight: 600;
+}
+.pf-test-what {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+.pf-tests .pf-test-question {
+  color: var(--sl-color-white);
+  font-size: var(--sl-text-sm);
+}
+.pf-test-where {
+  color: var(--sl-color-gray-3);
+  font-size: var(--sl-text-xs);
+}
+.pf-test-gauge svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.pf-test-obs {
+  font-size: var(--sl-text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.pf-test-label {
+  color: var(--sl-color-gray-3);
+  font-size: var(--sl-text-xs);
+}
+@container pf-tests (max-width: 40rem) {
+  .pf-tests .pf-test {
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+  }
+  .pf-test-gauge,
+  .pf-test-obs {
+    grid-column: 2;
+    text-align: start;
+  }
+  .pf-test-gauge svg {
+    max-width: 15rem;
+  }
+}
+.pf-gauge .pf-zone {
+  fill: color-mix(in oklch, var(--pf-lineage) 22%, transparent);
+}
+.pf-gauge .pf-value.pf-met {
+  fill: var(--pf-lineage);
+}
+
+/* --- Caveats of a product: warnings first, then the limits, nothing folded away ------------------------------------------------------------- */
+.pf-caveats {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem 0.85rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.75rem;
+}
+.pf-caveats:has(.pf-caveats-warn) {
+  border-color: oklch(var(--pf-line-l) var(--pf-line-c) 55);
+  background: color-mix(in oklch, oklch(var(--pf-bg-l) var(--pf-bg-c) 55) 35%, var(--sl-color-bg));
+}
+.pf-caveats-head {
+  margin: 0 0 0.5rem;
+  font-size: var(--sl-text-sm);
+}
+.pf-caveats-head strong {
+  color: var(--sl-color-white);
+}
+.pf-caveats-head span {
+  color: var(--sl-color-gray-3);
+}
+.pf-caveats ul {
+  margin: 0;
+  padding-inline-start: 1.1rem;
+  font-size: var(--sl-text-sm);
+  line-height: 1.5;
+}
+.pf-caveats li + li {
+  margin-top: 0.3rem;
+}
+.pf-caveats-warn li::marker {
+  color: oklch(var(--pf-line-l) var(--pf-line-c) 55);
+}
+.pf-caveats-warn + .pf-caveats-limit {
+  margin-top: 0.6rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid color-mix(in oklch, var(--sl-color-gray-5) 70%, transparent);
+}
+.pf-caveats-limit {
+  color: var(--sl-color-gray-2);
+  columns: 2 24rem;
+  column-gap: 2rem;
+}
+.pf-caveats-limit li {
+  break-inside: avoid;
+}
+
+/* --- Index of the overview ------------------------------------------------------------------------------------------------------------------ */
+.pf-index {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0 1.5rem;
+}
+.pf-index-study {
+  margin-inline-end: 0.5rem;
+  color: var(--sl-color-gray-2);
+  font-size: var(--sl-text-sm);
+}
+.pf-index-item {
+  display: inline-flex;
+  align-items: baseline;
+  padding: 0.3rem 0.75rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 999px;
+  color: var(--sl-color-gray-2);
+  font-size: var(--sl-text-sm);
+  text-decoration: none;
+  transition:
+    border-color 160ms var(--pf-ease),
+    background-color 160ms var(--pf-ease);
+}
+.pf-index-item:hover,
+.pf-index-item:focus-visible {
+  border-color: oklch(var(--pf-line-l) var(--pf-line-c) var(--kh));
+  background: color-mix(in oklch, oklch(var(--pf-bg-l) var(--pf-bg-c) var(--kh)) 50%, transparent);
+  color: var(--sl-color-white);
+}
+.pf-index-item::before {
+  align-self: center;
+}
+.pf-index-n {
+  margin-inline-end: 0.3em;
+  color: var(--sl-color-white);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Tables (public/blocks.js marks the columns and folds long tables) ------------------------------------------------------------------------ */
+/* Tables carry most of a page: a step smaller than the running text, so long cells take fewer lines. */
+.pf-grid table {
+  font-size: var(--sl-text-sm);
+  line-height: 1.55;
+}
+.pf-grid th.pf-col-long,
+.pf-grid td.pf-col-long {
+  min-width: 16rem;
+}
+.pf-grid th.pf-col-short,
+.pf-grid td.pf-col-short {
+  white-space: nowrap;
+}
+.pf-grid tr.pf-folded {
+  display: none;
+}
+.pf-grid :where(tbody tr:nth-child(even):not(.pf-detail)) {
+  background: color-mix(in oklch, var(--sl-color-gray-6) 45%, transparent);
+}
+.pf-more {
+  position: sticky;
+  left: 0;
+  display: block;
+  width: 100%;
+  padding: 0.5rem 0.8rem;
+  border: 0;
+  border-top: 1px solid var(--sl-color-gray-5);
+  background: var(--sl-color-bg);
+  color: var(--sl-color-text-accent);
+  font: inherit;
+  font-size: var(--sl-text-sm);
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 160ms var(--pf-ease);
+}
+.pf-more:hover {
+  background: var(--sl-color-gray-6);
+}
+.pf-more:focus-visible {
+  outline: 2px solid var(--sl-color-accent);
+  outline-offset: -2px;
+}
+.pf-more[hidden] {
+  display: none;
+}
+
+/* --- Reading width -------------------------------------------------------------------------------------------------------------------------- */
+/* Starlight keeps the text in a 45rem column beside an 18.75rem contents panel. The pages are mostly tables and cards, so the column is wider and the
+   contents panel narrower; running text keeps a line length that reads well. The map sets its own frame. */
+@media (min-width: 72rem) {
+  :root:not(:has(.pf-map)) {
+    --sl-content-width: 64rem;
+    --pf-toc-w: 14rem;
+  }
+  :root:not(:has(.pf-map)) .right-sidebar-container {
+    width: max(var(--pf-toc-w), calc(var(--pf-toc-w) + (100% - var(--sl-content-width) - var(--pf-toc-w)) / 2));
+  }
+  :root:not(:has(.pf-map))[data-has-sidebar][data-has-toc] .main-pane {
+    width: min(calc(100% - var(--pf-toc-w)), calc(var(--sl-content-width) + (100% - var(--sl-content-width) - var(--pf-toc-w)) / 2));
+  }
+}
+@media (min-width: 100rem) {
+  :root:not(:has(.pf-map)) {
+    --sl-content-width: 80rem;
+  }
+}
+.sl-markdown-content > :is(p, ul, ol),
+.pf-sec > :is(p, ul, ol) {
+  max-width: 75ch;
+}
+.sl-markdown-content :is(h2, h3) {
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+/* --- Theme switch --------------------------------------------------------------------------------------------------------------------------- */
+pf-theme-select {
+  display: inline-flex;
+}
+.pf-theme {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 999px;
+  background: var(--sl-color-gray-6);
+}
+.pf-theme-btn {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 1.7rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sl-color-gray-3);
+  cursor: pointer;
+  transition:
+    background-color 200ms var(--pf-ease),
+    color 200ms var(--pf-ease),
+    scale 120ms var(--pf-ease);
+}
+.pf-theme-btn svg {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pf-theme-btn:hover {
+  color: var(--sl-color-white);
+}
+.pf-theme-btn:active {
+  scale: 0.92;
+}
+.pf-theme-btn[aria-pressed="true"] {
+  background: var(--sl-color-bg);
+  box-shadow: 0 0 0 1px var(--sl-color-gray-5);
+  color: var(--sl-color-white);
+}
+.pf-theme-btn:focus-visible {
+  outline: 2px solid var(--sl-color-accent);
+  outline-offset: 1px;
+}
+/* During the reveal the page is one picture, so nothing moves on its own. */
+html.pf-theming::view-transition-old(root),
+html.pf-theming::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html.pf-theming * {
+  view-transition-name: none !important;
+}
+
+/* --- From page to page ---------------------------------------------------------------------------------------------------------------------- */
+/* The frame stays put and the page itself comes up into place. */
+@view-transition {
+  navigation: auto;
+}
+header.header {
+  view-transition-name: pf-header;
+}
+#starlight__sidebar {
+  view-transition-name: pf-sidebar;
+}
+/* Below 72rem the right sidebar holds the fixed "On this page" bar; a name there would make it a stacking context and put the page above the bar. */
+@media (min-width: 72rem) {
+  :root:not(:has(.pf-map)) .right-sidebar {
+    view-transition-name: pf-toc;
+  }
+}
+:root:not(:has(.pf-map)) .main-pane {
+  view-transition-name: pf-main;
+}
+::view-transition-group(pf-main) {
+  animation-duration: 0s;
+}
+::view-transition-old(pf-main) {
+  animation: pf-page-out 120ms ease-out both;
+}
+::view-transition-new(pf-main) {
+  animation: pf-page-in 300ms var(--pf-ease) both;
+}
+::view-transition-old(pf-toc) {
+  animation: pf-page-out 120ms ease-out both;
+}
+::view-transition-new(pf-toc) {
+  animation: pf-page-in 300ms var(--pf-ease) 40ms both;
+}
+@keyframes pf-page-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes pf-page-in {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @view-transition {
+    navigation: none;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+  .pf-theme-btn,
+  .pf-index-item,
+  .pf-tests .pf-test,
+  .sidebar-content a {
+    transition: none;
+  }
+}

@@ -19,7 +19,7 @@ export const slugOf = (text: string): string =>
 
 /** What a section needs from the page: room for a drawing or code, or room for a table, or only a column of text. */
 export function weightOf(markdown: string): Weight {
-  if (/<svg|<figure|<img|<pre|class="pf-(?:tests|graph|charts)"|^(?:```|~~~)/m.test(markdown)) return "wide"
+  if (/<svg|<figure|<img|<pre|class="pf-(?:tests|graph|charts|caveats)[" ]|^(?:```|~~~)/m.test(markdown)) return "wide"
   // A table with many columns needs the whole width, like a drawing does.
   const row = /^\|.*\|\s*$/m.exec(markdown)?.[0]
   if (row && row.split("|").length - 2 >= 4) return "wide"

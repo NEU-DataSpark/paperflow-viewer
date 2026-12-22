@@ -2,7 +2,8 @@
 // it never changes a value, never writes to the study and keeps no state outside the page.
 //
 //   - Entities (`a.pf-ent`): a peek card with an excerpt of the page they link to, and the same ID lit up wherever else it appears on this page.
-//   - Grids (`.pf-grid`): a filter, a row count and a detail view of a row. Enter or a click opens the row, Escape closes it.
+//   - Grids (`.pf-grid`): a filter, a row count and a detail view of a row. Enter or a click opens the row, Escape closes it. A long table shows its
+//     first rows and a button for the rest; the filter always searches every row. Columns of long text get room, columns of short values do not wrap.
 
 const EASE = "cubic-bezier(0.16, 1, 0.3, 1)"
 const KIND = { source: "Source", hypothesis: "Hypothesis", question: "Question", dataset: "Dataset", rule: "Rule", product: "Product", section: "Report section" }
@@ -41,8 +42,8 @@ async function excerptOf(href) {
           const doc = new DOMParser().parseFromString(html, "text/html")
           const body = doc.querySelector(".sl-markdown-content")
           const lede = [...(body?.querySelectorAll(":scope > p") ?? [])].find((p) => !p.classList.contains("pf-status") && p.textContent.trim() !== "")
-          const badges = [...(body?.querySelectorAll(".pf-status .pf-badge, [data-sec='verdict'] .pf-badge") ?? [])].slice(0, 4).map((b) => b.textContent.trim())
-          return { title: doc.querySelector("h1")?.textContent.trim() ?? key, badges: [...new Set(badges)], lede: clip(lede?.textContent.trim() ?? "", 220), path: key }
+          const badges = [...(body?.querySelectorAll(".pf-status .pf-badge, .pf-head-top .pf-badge, [data-sec='verdict'] .pf-badge") ?? [])].slice(0, 4).map((b) => b.textContent.trim())
+          return { title: doc.querySelector("h1")?.textContent.replace(/\s+/g, " ").trim() ?? key, badges: [...new Set(badges)], lede: clip(lede?.textContent.trim() ?? "", 220), path: key }
         }),
     )
     excerpts.get(key).catch(() => excerpts.delete(key))
@@ -216,9 +217,51 @@ function initGrid(grid) {
     })
   }
 
-  // Sorting moves rows; a detail row must not be left behind.
-  table.addEventListener("click", (e) => e.target instanceof Element && e.target.closest("th") && closeDetails(), true)
-  table.addEventListener("keydown", (e) => e.target instanceof Element && e.target.closest("th") && (e.key === "Enter" || e.key === " ") && closeDetails(), true)
+  // Columns: long text gets room to read, short values (IDs, dates, counts, badges) stay on one line.
+  const rows0 = dataRows()
+  heads.forEach((_, i) => {
+    const lengths = rows0.map((r) => r.cells[i]?.textContent.trim().length ?? 0)
+    if (lengths.length === 0) return
+    const mean = lengths.reduce((a, b) => a + b, 0) / lengths.length
+    const kind = mean > 60 ? "pf-col-long" : Math.max(...lengths, heads[i].length) <= 14 ? "pf-col-short" : ""
+    if (!kind) return
+    table.tHead?.rows[0]?.cells[i]?.classList.add(kind)
+    for (const r of rows0) r.cells[i]?.classList.add(kind)
+  })
+
+  // A long table shows its first rows; the rest are a click away, and the filter searches them all.
+  const FOLD_AT = 15
+  const FOLD_TO = 10
+  let unfolded = false
+  let filtering = false
+  let more
+  const fold = () => {
+    const rows = dataRows()
+    const folding = !unfolded && !filtering && rows.length > FOLD_AT
+    rows.forEach((r, i) => r.classList.toggle("pf-folded", folding && i >= FOLD_TO))
+    if (!more) return
+    more.hidden = filtering
+    more.textContent = unfolded ? "Show the first rows only" : `Show all ${rows.length} rows`
+    more.setAttribute("aria-expanded", String(unfolded))
+  }
+  if (total > FOLD_AT) {
+    more = document.createElement("button")
+    more.type = "button"
+    more.className = "pf-more"
+    more.addEventListener("click", () => {
+      unfolded = !unfolded
+      closeDetails()
+      fold()
+      if (!unfolded) grid.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })
+    })
+    grid.append(more)
+    fold()
+  }
+
+  // Sorting moves rows; a detail row must not be left behind, and the first rows are the first after the sort.
+  const resorted = () => setTimeout(fold, 0)
+  table.addEventListener("click", (e) => e.target instanceof Element && e.target.closest("th") && (closeDetails(), resorted()), true)
+  table.addEventListener("keydown", (e) => e.target instanceof Element && e.target.closest("th") && (e.key === "Enter" || e.key === " ") && (closeDetails(), resorted()), true)
 
   // A filter and a count, for tables with enough rows to need them.
   if (total >= 6 && heads.length >= 3) {
@@ -245,6 +288,8 @@ function initGrid(grid) {
         if (hit) shown++
       }
       count.textContent = q === "" ? `${total} rows` : `${shown} of ${total} rows`
+      filtering = q !== ""
+      fold()
     })
     input.addEventListener("keydown", (e) => e.key === "Escape" && input.value !== "" && ((input.value = ""), input.dispatchEvent(new Event("input")), e.stopPropagation()))
   }

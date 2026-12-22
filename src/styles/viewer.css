@@ -1110,21 +1110,165 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Charts drawn from a product table. */
+/* Charts of a product, drawn by public/charts.js with Chart.js from the cells in data-chart. The series colours are read from these tokens. */
+:root {
+  --pf-chart-1: oklch(0.72 0.14 250);
+  --pf-chart-2: oklch(0.78 0.15 70);
+  --pf-chart-3: oklch(0.72 0.15 160);
+  --pf-chart-4: oklch(0.7 0.17 20);
+  --pf-chart-5: oklch(0.72 0.13 300);
+  --pf-chart-6: oklch(0.78 0.1 200);
+  --pf-chart-ref: oklch(0.72 0.17 25);
+}
+:root[data-theme="light"] {
+  --pf-chart-1: oklch(0.52 0.16 255);
+  --pf-chart-2: oklch(0.62 0.15 60);
+  --pf-chart-3: oklch(0.55 0.14 160);
+  --pf-chart-4: oklch(0.55 0.19 25);
+  --pf-chart-5: oklch(0.52 0.15 305);
+  --pf-chart-6: oklch(0.58 0.1 210);
+  --pf-chart-ref: oklch(0.55 0.2 25);
+}
 .pf-charts {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
   gap: 1rem;
 }
 .pf-charts .pf-figure {
   margin: 0;
+  min-width: 0;
 }
-.pf-chart text {
-  fill: var(--sl-color-text);
-  font-size: 12px;
+.pf-chartjs {
+  position: relative;
+  height: 18rem;
 }
-.pf-chart .pf-bar {
-  fill: var(--sl-color-accent);
+.pf-chart-alt {
+  margin: 0.3rem 0 0;
+  font-size: var(--sl-text-xs);
+  color: var(--sl-color-gray-3);
+}
+
+/* A figure card on the page of a product: the title and its reading on top, the chart, and beside it the values it draws. One card per row, so a
+   chart keeps its width; the values go under the chart when the card is narrow. A lit row and a lit mark are the same recorded cell. */
+.pf-charts:has(> .pf-figcard) {
+  grid-template-columns: 1fr;
+}
+.pf-figcard {
+  container-type: inline-size;
+  padding: 0.75rem 0.9rem;
+  overflow: visible;
+}
+.pf-figcard figcaption {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-bottom: 0.6rem;
+}
+.pf-figcard-title {
+  color: var(--sl-color-white);
+  font-size: var(--sl-text-base);
+  font-weight: 600;
+}
+.pf-figcard-read {
+  color: var(--sl-color-gray-2);
+  font-size: var(--sl-text-sm);
+  max-width: 72ch;
+}
+.pf-figcard-body {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.9rem;
+}
+@container (min-width: 46rem) {
+  .pf-figcard-body {
+    grid-template-columns: minmax(0, 1.7fr) minmax(15rem, 1fr);
+    align-items: start;
+  }
+  .pf-figcard .pf-chartjs {
+    height: 20rem;
+  }
+}
+.pf-figcard-data {
+  min-width: 0;
+  font-size: var(--sl-text-xs);
+}
+.pf-figcard-label {
+  margin: 0 0 0.3rem;
+  color: var(--sl-color-gray-3);
+  font-size: var(--sl-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.pf-figcard-label:not(:first-child) {
+  margin-top: 0.75rem;
+}
+.pf-figcard-scroll {
+  max-height: 20rem;
+  overflow: auto;
+  border: 1px solid var(--sl-color-hairline);
+  border-radius: 0.25rem;
+}
+.pf-figtable {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.pf-figtable th,
+.pf-figtable td {
+  padding: 0.2rem 0.45rem;
+  border: 0;
+  border-bottom: 1px solid var(--sl-color-hairline);
+  text-align: left;
+  white-space: nowrap;
+}
+.pf-figtable th {
+  position: sticky;
+  top: 0;
+  background: var(--sl-color-bg-nav);
+  color: var(--sl-color-gray-2);
+  font-weight: 600;
+}
+.pf-figtable td.pf-num {
+  text-align: right;
+}
+.pf-figtable tbody tr {
+  cursor: default;
+  transition: background-color 120ms ease-out;
+}
+.pf-figtable tbody tr:hover,
+.pf-figtable tbody tr.pf-lit {
+  background: var(--sl-color-accent-low);
+}
+.pf-figcard-more {
+  margin: 0.3rem 0 0;
+  color: var(--sl-color-gray-3);
+}
+.pf-figcard-refs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pf-figcard-refs li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.pf-figcard-ref {
+  display: inline-block;
+  width: 1.1rem;
+  border-top: 2px dashed var(--pf-chart-ref);
+  transform: translateY(-0.2em);
+}
+.pf-figcard-at {
+  color: var(--sl-color-gray-3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-figtable tbody tr {
+    transition: none;
+  }
 }
 
 /* A question on its hypothesis, data and product pages: the question first, then how it will be answered. */

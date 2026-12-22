@@ -80,7 +80,7 @@ const W = 240
 const H = 40
 const X0 = 8
 const X1 = W - 8
-const AXIS = 24
+const AXIS = 17
 
 /** A number line with the observed value and the threshold of the test; the part of the line that satisfies the test is shaded. Only for a numeric value and a numeric threshold. */
 export function gauge(o: Observation): string | undefined {

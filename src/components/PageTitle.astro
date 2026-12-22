@@ -1,0 +1,33 @@
+---
+// The title of a page. A record page is titled "<ID> <title>" (src/study/pages.ts); the ID is set apart in a chip in the hue of its kind, so the title reads
+// as a sentence and the ID stays easy to find. Other pages keep their title as it is. The id of the heading is the one Starlight links to.
+const KIND: Record<string, string> = {
+  sources: "source",
+  hypotheses: "hypothesis",
+  questions: "question",
+  data: "dataset",
+  rules: "rule",
+  products: "product",
+  papers: "paper",
+  report: "section",
+}
+const route = Astro.locals.starlightRoute
+const title = route.entry.data.title
+const kind = KIND[route.id.split("/")[0] ?? ""]
+const match = kind && !route.id.endsWith("index") ? /^([A-Z][A-Z0-9]*-[\w.-]+)\s+(.+)$/.exec(title) : null
+---
+
+<h1 id="_top" class="pf-title">
+  {
+    match ? (
+      <>
+        <span class="pf-title-id" data-kind={kind}>
+          {match[1]}
+        </span>{" "}
+        <span class="pf-title-text">{match[2]}</span>
+      </>
+    ) : (
+      title
+    )
+  }
+</h1>

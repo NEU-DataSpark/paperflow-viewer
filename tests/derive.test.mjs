@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { barCharts } from "../src/derive/charts.ts"
+import { chartFigure, defaultCharts, productChartData } from "../src/derive/charts.ts"
 import { graphData } from "../src/derive/graph.ts"
 import { drawMap, layout } from "../src/derive/map.ts"
 import { compare, gauge, observe } from "../src/derive/rules.ts"
@@ -172,22 +172,68 @@ await test("a gauge marks the value against the threshold, and is not drawn with
   assert.equal(gauge(observe(t, [{ v: "abc" }])), undefined)
 })
 
-await test("charts are drawn for measure columns only, with the recorded value as the label", () => {
+await test("default charts: lines on an ordered key, bars on names, measures grouped by unit", () => {
   const columns = [
-    { name: "domain", role: "key" },
+    { name: "speed", role: "key" },
     { name: "label", role: "label" },
-    { name: "rate", role: "measure", format: "0.0%" },
-    { name: "bad", role: "measure" },
+    { name: "wer", role: "measure", unit: "ratio" },
+    { name: "saved", role: "measure", unit: "ratio" },
+    { name: "seconds", role: "measure", unit: "s" },
+    { name: "note", role: "measure" },
   ]
   const rows = [
-    { domain: "a", label: "Alpha", rate: "0.5", bad: "-1" },
-    { domain: "b", label: "Beta", rate: "0.25", bad: "2" },
+    { speed: "1.0", label: "Normal", wer: "0.10", saved: "0", seconds: "60", note: "n/a" },
+    { speed: "2.0", label: "Double", wer: "0.12", saved: "0.5", seconds: "30", note: "" },
   ]
-  const charts = barCharts(rows, columns, ["domain"])
-  assert.equal(charts.length, 1)
-  assert.match(charts[0].svg, />50\.0%</)
-  assert.match(charts[0].svg, />Alpha</)
-  assert.deepEqual(barCharts(rows.slice(0, 1), columns, ["domain"]), [])
+  const charts = defaultCharts(rows, columns, ["speed"])
+  assert.deepEqual(
+    charts.map((c) => [c.type, c.x.scale, c.y.map((y) => y.column)]),
+    [
+      ["line", "linear", ["wer", "saved"]],
+      ["line", "linear", ["seconds"]],
+    ],
+  )
+  const named = defaultCharts([{ ...rows[0], speed: "fast" }, rows[1]], columns, ["speed"])
+  assert.equal(named[0].type, "bar")
+  assert.equal(named[0].x.scale, "category")
+  assert.deepEqual(defaultCharts(rows.slice(0, 1), columns, ["speed"]), [])
+  // A second key column becomes the series, and each measure gets its own chart.
+  const two = defaultCharts(
+    rows.map((r, i) => ({ ...r, segments: String(i + 1) })),
+    [{ name: "segments", role: "key" }, ...columns],
+    ["speed", "segments"],
+  )
+  assert.equal(two[0].series, "segments")
+  assert.equal(two.length, 3)
+})
+
+await test("declared charts win over defaults and carry only the cells they name", () => {
+  const columns = [
+    { name: "k", role: "key" },
+    { name: "v", role: "measure", unit: "s" },
+    { name: "v_low", role: "measure" },
+    { name: "v_high", role: "measure" },
+    { name: "other", role: "measure" },
+  ]
+  const rows = [
+    { k: "a", v: "1", v_low: "0.5", v_high: "1.5", other: "9" },
+    { k: "b", v: "2", v_low: "1.5", v_high: "2.5", other: "9" },
+  ]
+  const spec = { id: "v-by-k", type: "bar", title: "V <by> k", alt: "Bars of v", x: { column: "k" }, y: [{ column: "v", low: "v_low", high: "v_high" }], interval: "95% CI", references: [] }
+  const [chart] = productChartData([spec], rows, columns, ["k"])
+  assert.equal(chart.declared, true)
+  assert.deepEqual(Object.keys(chart.rows[0]), ["k", "v", "v_low", "v_high"])
+  assert.equal(chart.columns.find((c) => c.name === "v").unit, "s")
+  const html = chartFigure(chart)
+  assert.ok(!html.includes("\n"))
+  assert.match(html, /id="chart-v-by-k"/)
+  assert.match(html, /V &lt;by&gt; k/)
+  assert.match(html, /Interval: 95% CI\./)
+  assert.doesNotMatch(html, /Default chart/)
+  assert.match(html, /data-chart="\{&quot;spec&quot;/)
+  const [fallback] = productChartData([], rows, columns, ["k"])
+  assert.equal(fallback.declared, false)
+  assert.match(chartFigure(fallback), /Default chart: the product declares no charts\./)
 })
 
 await test("text is wrapped and cut with an ellipsis", () => {

@@ -121,7 +121,7 @@ await test("a product page names the questions it answers and says when it joins
 await test("a dataset page says which questions need it and what it is derived from", async () => {
   const pages = await buildPages(await loadStudy(fixture()))
   const raw = pages.find((p) => p.id === "data/d-001")
-  assert.match(raw.body, /Needed by \| <a class="pf-ent" data-kind="question" data-id="Q-001" /)
+  assert.match(raw.body, /<dt>Needed by<\/dt><dd><a class="pf-ent" data-kind="question" data-id="Q-001" /)
   assert.match(raw.body, /Source of \| <a class="pf-ent" data-kind="dataset" data-id="D-002" /)
   const derived = pages.find((p) => p.id === "data/d-002")
   assert.match(derived.body, /Derived from \| <a class="pf-ent" data-kind="dataset" data-id="D-001" /)
@@ -253,7 +253,7 @@ await test("an older CLI without the schedule command is a state of the two page
 await test("the current stage of a hypothesis shows its assignee and due date, and the overdue mark, on the overview, the hypothesis and the map", async () => {
   const pages = await pinned(await loadStudy(fixture()), "2026-12-21")
   assert.match(pageOf(pages, "overview").body, /\| alice \| 2026-12-20 <span class="pf-badge pf-overdue">overdue<\/span> \|/)
-  assert.match(pageOf(pages, "hypotheses/h-001").body, /assigned to alice · due 2026-12-20 <span class="pf-badge pf-overdue">overdue<\/span>/)
+  assert.match(pageOf(pages, "hypotheses/h-001").body, /<dt>Assigned to<\/dt><dd>alice<\/dd><\/div><div><dt>Due<\/dt><dd>2026-12-20 <span class="pf-badge pf-overdue">overdue<\/span><\/dd>/)
   assert.match(pageOf(pages, "index").body, /assigned to alice, due 2026-12-20, overdue/)
   const earlier = await pinned(await loadStudy(fixture()), "2026-12-19")
   assert.doesNotMatch(pageOf(earlier, "hypotheses/h-001").body, /pf-overdue/)
@@ -261,9 +261,9 @@ await test("the current stage of a hypothesis shows its assignee and due date, a
 
 await test("who drafted, collected, built and wrote a record is shown beside it", async () => {
   const pages = await pinned(await loadStudy(fixture()))
-  assert.match(pageOf(pages, "questions/q-001").body, /drafted by llm-draft on 2026-12-01/)
-  assert.match(pageOf(pages, "data/d-001").body, /\| Collected \| 2026-12-02 by alice \|/)
-  assert.match(pageOf(pages, "products/p-001").body, /built 2026-12-03 by alice/)
+  assert.match(pageOf(pages, "questions/q-001").body, /<dt>Drafted by<\/dt><dd>llm-draft on 2026-12-01<\/dd>/)
+  assert.match(pageOf(pages, "data/d-001").body, /<dt>Collected<\/dt><dd>2026-12-02 by alice<\/dd>/)
+  assert.match(pageOf(pages, "products/p-001").body, /<dt>Built<\/dt><dd>2026-12-03 by alice<\/dd>/)
   assert.match(pageOf(pages, "report").body, /<p class="pf-aside">Written by bob on 2026-12-04\.<\/p>/)
 })
 
@@ -306,4 +306,38 @@ await test("a link to the map is the base of the site, never a protocol-relative
     assert.ok(pageOf(pages, "presentation").body.includes(`The <a href="${home}">map</a> draws`), base)
     for (const page of pages) assert.doesNotMatch(page.body, /(?:href="|\]\()\/\//, `${base} ${page.id}`)
   }
+})
+
+await test("a record page opens with a head: its kind, its badges, its stage and next skill, and a few facts, in one line of HTML", async () => {
+  const pages = await pinned(await loadStudy(fixture()))
+  const hypothesis = pageOf(pages, "hypotheses/h-001").body
+  const head = hypothesis.split("\n")[0]
+  assert.match(head, /^<div class="pf-head not-content pf-v-supported" data-kind="hypothesis" data-tone="\w+" style="--th: \d+">/)
+  assert.match(head, /<span class="pf-head-kind">Hypothesis<\/span><span class="pf-badge pf-supported">supported<\/span>/)
+  assert.match(head, /<ol class="pf-track" aria-label="Stage [^"]+, step \d of 7">/)
+  assert.equal((head.match(/aria-current="step"/g) ?? []).length <= 1, true)
+  assert.match(head, /<p class="pf-head-next"><span class="pf-head-label">(Next|Done)<\/span>/)
+  assert.match(pageOf(pages, "rules/equality").body, /^<div class="pf-head not-content" data-kind="rule"/)
+})
+
+await test("the tests of a decision rule sit in the groups the rule names, each a row of its own, without a combined count", async () => {
+  const body = pageOf(await pinned(await loadStudy(fixture())), "hypotheses/h-001").body
+  assert.match(body, /<div class="pf-test-group" data-side="support"><p class="pf-test-group-head">Supported if all of /)
+  assert.match(body, /<div class="pf-test pf-test-met"><code class="pf-test-id">T1<\/code>/)
+  assert.doesNotMatch(body, /\d+ of \d+ tests? (are )?met/)
+})
+
+await test("the caveats of a product list its warnings first and keep every limit in view", async () => {
+  const body = pageOf(await pinned(await loadStudy(fixture())), "products/p-001").body
+  assert.match(
+    body,
+    /<div class="pf-caveats not-content" role="note" aria-label="Caveats of P-001"><p class="pf-caveats-head"><strong>Caveats of P-001<\/strong> <span>1 warning, as the product records them<\/span><\/p><ul class="pf-caveats-warn"><li>Sample only<\/li><\/ul><\/div>/,
+  )
+})
+
+await test("the overview links to the list of each kind of record with its count", async () => {
+  const body = pageOf(await pinned(await loadStudy(fixture())), "overview").body
+  assert.match(body, /<nav class="pf-index not-content" aria-label="Records of the study">/)
+  assert.match(body, /<a class="pf-index-item" data-kind="hypothesis" href="\/hypotheses\/"><span class="pf-index-n">\d+<\/span> hypothes[ie]s<\/a>/)
+  assert.match(body, /<a class="pf-index-item" data-kind="section" href="\/report\/">/)
 })

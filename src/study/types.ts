@@ -85,6 +85,22 @@ export interface Column {
   label?: string
 }
 
+/** A chart a product declares in `charts` (checked by `paperflow validate`, E-CHART), or a default the viewer chooses. */
+export interface ChartSpec {
+  id: string
+  type: string
+  intent?: string
+  title: string
+  alt: string
+  x: { column: string; scale?: string; label?: string }
+  y: { column: string; label?: string; axis?: string; low?: string; high?: string }[]
+  series?: string
+  size?: string
+  interval?: string
+  axes?: { y?: { label?: string; scale?: string; zero?: boolean }; y2?: { label?: string; scale?: string; zero?: boolean } }
+  references?: { axis: string; value: number; label: string }[]
+}
+
 export interface SourceData {
   id: string
   type?: string
@@ -139,6 +155,7 @@ export interface ProductEnvelope {
   outputs?: { role: string; path: string; sha256?: string }[]
   key?: string[]
   columns?: Column[]
+  charts?: ChartSpec[]
   limits?: { text: string; severity: string }[]
   status?: string
   status_note?: string
@@ -157,7 +174,7 @@ export interface SectionData {
   opening?: string
   answers?: string[]
   uses?: string[]
-  blocks?: { product?: string; as?: string; text?: string; collapsed?: boolean }[]
+  blocks?: { product?: string; as?: string; chart?: string; text?: string; collapsed?: boolean }[]
   written_by?: string
   written_at?: string
 }
