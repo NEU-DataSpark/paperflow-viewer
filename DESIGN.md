@@ -8,7 +8,8 @@ colors:
   canvas-light: "hsl(0, 0%, 100%)"
   panel-light: "hsl(224, 19%, 97%)"
   text-light: "hsl(224, 10%, 23%)"
-  accent: "hsl(224, 100%, 60%)"
+  accent-dark: "oklch(0.62 0.17 255)"
+  accent-light: "oklch(0.5 0.19 255)"
   lineage-dark: "oklch(0.8 0.13 250)"
   lineage-light: "oklch(0.5 0.19 255)"
   supported: "oklch(0.74 0.14 150)"
@@ -38,6 +39,12 @@ typography:
     fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: 1.45
+  page-title:
+    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    fontSize: "clamp(1.7rem, 1.1rem + 1.1vw, 2.35rem)"
+    fontWeight: 650
+    lineHeight: 1.15
+    letterSpacing: "-0.02em"
 rounded:
   card: "10px"
   panel: "12px"
@@ -96,7 +103,7 @@ The system is Starlight's own neutral palette and system font, with one added la
 A neutral blue-gray ground from Starlight, with a verdict palette that shares one lightness ladder so every hue reads alike.
 
 ### Primary
-- **Lineage Blue** (`oklch(0.8 0.13 250)` dark, `oklch(0.5 0.19 255)` light): the ring of a matched or pinned card, the lit lineage lines, the current stage segment, the viewport box on the minimap. Starlight's own accent (`hsl(224, 100%, 60%)` dark) is used for focus rings and pressed chips.
+- **Lineage Blue** (`oklch(0.8 0.13 250)` dark, `oklch(0.5 0.19 255)` light): the ring of a matched or pinned card, the lit lineage lines, the current stage segment, the viewport box on the minimap. Starlight's accent is set to the same blue (`src/styles/docs.css`: low, accent and high are `oklch(0.32 0.08 255)`, `oklch(0.62 0.17 255)`, `oklch(0.86 0.08 250)` dark and `oklch(0.93 0.04 255)`, `oklch(0.5 0.19 255)`, `oklch(0.36 0.15 260)` light), so links, focus rings, pressed chips and the current page in the sidebar are one color with the lineage.
 
 ### Verdict hues
 One hue per recorded verdict, applied through the same four steps (card tint, line, ink, muted ink):
@@ -107,6 +114,9 @@ One hue per recorded verdict, applied through the same four steps (card tint, li
 
 ### Theme hue
 Each hypothesis card has a border in its own hue, `oklch(line-l line-c H)` on the same ladder as the verdict line, where H (0 to 359) is a hash of the hypothesis ID (`src/derive/theme.ts`). It depends only on the ID, so it never changes with the title, the verdict or the study. A gap still takes the border over it.
+
+### Kind hues
+Each kind of record has a hue for its dot and the chip of its ID, never for a fill: source 200, hypothesis 290, question 255, dataset 170, rule 340, product 130, report section and paper 225. The dot sits before every entity link, every link of the sidebar to a record and every count of the overview's index; the chip is the ID in the title of a record page, on the ladder above (line border, tint at 70% chroma, ink).
 
 ### Neutral
 - **Canvas** (`hsl(224, 10%, 10%)` dark, `#fff` light), **Panel** (`hsl(224, 14%, 16%)` dark, `hsl(224, 19%, 97%)` light) and the Starlight gray ramp carry the map ground, floating panels, borders and plain cards. Text is `hsl(224, 6%, 77%)` dark and `hsl(224, 10%, 23%)` light.
@@ -132,6 +142,9 @@ Sizes inside the map are in SVG pixels and scale with zoom, which is why the far
 The map is six fixed columns, left to right: sources (184px), hypotheses (248px), questions (232px), data (204px), products (184px), report (244px), with 60px between columns and 16px between rows, each column centred on the tallest. Cards are 88px tall, hypothesis cards 142px, with 12px inner padding.
 
 Floating panels sit over the canvas: the title, status and find bar top left, the inspector and stage list on the right (23rem), zoom controls bottom right, the minimap bottom left (184 by 112px). The view fits the free area between them. Below 760px the panels stack under the map and the minimap is hidden.
+
+### Reading pages
+The pages other than the map are read, not scanned: the text column is 64rem from 72rem of viewport (80rem from 100rem) beside a 14rem contents panel, running text stops at 75ch, and tables are set a step smaller (0.875rem) so long cells take fewer lines. Two sections sit side by side once the page panel is 52rem wide.
 
 ## Elevation & Depth
 
@@ -165,12 +178,27 @@ Kind and id, title, verdict and stage badges, downstream counts, next skill and 
 ### Minimap
 A 12px-radius panel with one rectangle per card, in verdict or gap color, and the viewport as a tinted box in lineage blue. Click or drag moves the view.
 
+### Record head
+Every record page opens with the card of the record, close up (`recordHead` in `src/study/pages.ts`): the kind with its dot and the badges, for a hypothesis the seven-segment stage track and the next skill, the gaps the map shows for it, and a grid of facts (who, when, what it is part of). The rules of the cards hold: the verdict tints the fill at 72% of the tint step, a hypothesis keeps its theme hue on the border, and a gap takes the border at 2px.
+
+### Tests of a decision rule
+One row per test in the group the rule names (`Supported if all of`, `Refuted if any of`, then any other test): ID, the question and where it reads, the gauge, and the observed value with its state. A met test is tinted 7% lineage blue; the group head lists the chips but never counts them, because combining tests would be a verdict.
+
+### Caveats
+A product's limits are one box: the warnings first, marked amber, then the other limits in two columns. Nothing is folded away. The box takes the amber border and a 35% amber tint only when it holds a warning.
+
+### Theme switch
+Three round buttons (auto, light, dark) in a pill, the pressed one lifted to the canvas color with a 1px ring. The new theme grows as a circle from the button over 420ms (a view transition); without view transitions or with reduced motion it changes at once. It keeps Starlight's storage key, so the choice survives Starlight updates.
+
+### Page to page
+A cross-document view transition: the header and sidebar stay, the old page fades out in 120ms and the new one rises 12px and fades in over 300ms; the contents panel follows 40ms later. Off under reduced motion.
+
 ## Do's and Don'ts
 
 ### Do:
 - **Do** keep every card a real link with real text, and give every pointer action a keyboard route (arrows to walk, Space to pin, Enter to open, F to find).
 - **Do** let a gap take the border and the verdict take the fill, in the OKLCH ladder above.
-- **Do** use exponential ease-out (`cubic-bezier(0.16, 1, 0.3, 1)`), 150 to 220ms for state changes, and one longer arrival (600ms, staggered by column) when the page opens.
+- **Do** use exponential ease-out (`cubic-bezier(0.16, 1, 0.3, 1)`), 150 to 220ms for state changes, and one longer arrival (600ms, staggered by column) when the map opens; 300ms for a new page and 420ms for the theme reveal.
 - **Do** turn all motion off under `prefers-reduced-motion`.
 - **Do** show recorded values as they are, and say where a value comes from.
 

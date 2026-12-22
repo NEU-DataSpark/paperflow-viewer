@@ -19,7 +19,7 @@ The home page is the map. The left menu has one first-level entry per stage of t
 | Questions | A table of every question (what it asks, its approach, the data it needs, the products that answer it) and one page per question |
 | Data | One page per dataset: the questions that need it, what it is derived from, method, parameters, manifest, tables with a preview |
 | Rules | One page per rule: definitions, parameters, the products that use it |
-| Products | One page per product: status, the questions it answers (and a note when it joins several), limits, bar charts of the measure columns, a sortable data table with an in-browser hash check, lineage, columns |
+| Products | One page per product: status, the questions it answers (and a note when it joins several), limits, the charts the product declares (or default charts of its table), a sortable data table with an in-browser hash check, lineage, columns |
 | Verdicts | Every recorded verdict with who judged it and the decision rule |
 | Report | The report sections, with numbers read from the product cells and a table that lists each of them |
 | Presentation | The last stage of the research cycle: the study introduced on one page, built from its records alone. The purpose and counts, the findings (each hypothesis with its recorded verdict, and each answer of the report with its numbers read from the product cells), every hypothesis, question, dataset, product, rule, source and report section, and what still stands before it is presented (validation, hashes, stale products, verdicts, report). It covers what `paperflow readme` writes to `README.md`, which the CLI still does |
@@ -51,7 +51,7 @@ The study keeps only records: sources, hypotheses, questions, data, products, th
 - **The schedule.** The timeline of the planned and recorded work of each stage, and the badges that compare its dates with today (see [Team and schedule](#team-and-schedule)).
 - **Numbers and citations in the report.** Hover or focus a number to see the recorded value, its row and column, its product and status, and the `paperflow trace` command. A citation shows what the study records about the source.
 - **Decision rules.** Each test of a frozen rule is drawn as a number line with the observed value and the threshold. Each test is read alone; the viewer does not combine tests into a verdict, and the verdict shown is the recorded one.
-- **Products.** A table product gets a bar chart for each measure column and a table that sorts by column. The page carries the data file, and the browser hashes it and compares with the recorded `sha256` (it needs https or localhost).
+- **Products.** The charts a product declares in `charts` (line, scatter, bar, dumbbell, bubble, with recorded intervals and reference lines) are drawn with Chart.js; a table that declares none gets default charts (lines over an ordered key, bars over names), marked as defaults. A report block `{as: chart, chart: <id>}` shows one declared chart. The table sorts by column. The page carries the data file, and the browser hashes it and compares with the recorded `sha256` (it needs https or localhost).
 
 ## Use
 
