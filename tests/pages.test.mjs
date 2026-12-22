@@ -8,7 +8,7 @@ import { buildPages, SECTIONS } from "../src/study/pages.ts"
 import { fixture } from "./helpers.mjs"
 
 // Starlight refuses a sidebar entry that has no page, so these slugs must exist in every state.
-const FIXED = ["index", "overview", "team", "schedule", "verdicts", "report", "papers/index", ...SECTIONS.map((s) => `${s.dir}/index`)]
+const FIXED = ["index", "overview", "team", "schedule", "verdicts", "report", "presentation", "papers/index", ...SECTIONS.map((s) => `${s.dir}/index`)]
 
 await test("every state has the pages the sidebar links to", async () => {
   for (const state of [{ state: "empty", message: "none" }, { state: "error", message: "broken" }, await loadStudy(fixture())]) {
@@ -270,4 +270,40 @@ await test("who drafted, collected, built and wrote a record is shown beside it"
 await test("the schedule text cannot inject markup", async () => {
   const pages = await pinned(await loadStudy(fixture({ hostile: true })))
   for (const page of pages) assert.doesNotMatch(page.body, /<script>/, page.id)
+})
+
+await test("the presentation introduces the study from its records, with the answers of the report read from the product cells", async () => {
+  const pages = await pinned(await loadStudy(fixture()))
+  const body = pageOf(pages, "presentation").body
+  assert.match(body, /\*\*A study for tests\*\*/)
+  assert.match(body, /Study <code>demo<\/code>, language <code>en<\/code>: 1 source, 1 hypothesis, 2 questions, 2 datasets, 1 rule, 1 product, 1 report section\./)
+  assert.match(body, /The <a href="\/">map<\/a> draws how they relate/)
+  assert.match(
+    body,
+    /\| <a class="pf-ent" data-kind="hypothesis" data-id="H-001" href="\/hypotheses\/h-001\/">H-001<\/a> Addition is associative \| <span class="pf-badge pf-supported">supported<\/span> by llm \| <a class="pf-ent" data-kind="section" data-id="R-1"/,
+  )
+  assert.match(
+    body,
+    /\*\*It holds in <a class="pf-cell" href="\/products\/p-001\/" data-pop="[^"]*">31\.5%<\/a> of the triples\.\*\* <a class="pf-ent" data-kind="section" data-id="R-1"[^>]*>R-1<\/a> Results, answering <a class="pf-ent" data-kind="hypothesis" data-id="H-001"/,
+  )
+  assert.equal((body.match(/It holds in/g) ?? []).length, 1)
+  assert.match(body, /### H-001 Addition is associative\n\nIt holds\.\n\nSplit into/)
+  assert.match(body, /Decision rule v1, frozen 2026-01-01\./)
+  for (const heading of ["## Findings", "## Hypotheses", "### Questions", "### Data", "### Products", "### Rules", "## Sources", "## Report sections", "## Before it is presented"])
+    assert.ok(body.includes(heading), heading)
+  assert.match(body, /\| Validation \| <span class="pf-badge pf-valid">valid<\/span> 0 errors, 1 warning \|/)
+  assert.match(body, /\| Verdicts \| 1 of 1 hypothesis judged \|/)
+  assert.match(body, /\| Report \| 1 of 1 hypothesis answered by a written section \|/)
+})
+
+await test("a link to the map is the base of the site, never a protocol-relative //", async () => {
+  for (const [base, home] of [
+    ["/", "/"],
+    ["/viewer/", "/viewer/"],
+  ]) {
+    const pages = await pinned(await loadStudy(fixture()), "2026-12-21", base)
+    assert.ok(pageOf(pages, "overview").body.includes(`The [map](${home}) draws`), base)
+    assert.ok(pageOf(pages, "presentation").body.includes(`The <a href="${home}">map</a> draws`), base)
+    for (const page of pages) assert.doesNotMatch(page.body, /(?:href="|\]\()\/\//, `${base} ${page.id}`)
+  }
 })

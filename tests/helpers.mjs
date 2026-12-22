@@ -105,7 +105,7 @@ export function fixture({ hostile = false, paper = false, legacy = false, noTeam
       data: {
         id: "R-1",
         title: "Results",
-        opening: "Opening",
+        opening: "It holds in {{cell:P-001#integer@rate}} of the triples.",
         answers: ["H-001"],
         uses: ["P-001"],
         written_by: "bob",

@@ -118,8 +118,10 @@ export class Context {
     return this.model.objects.filter((o) => o.kind === kind) as unknown as Obj<T>[]
   }
 
+  /** The URL of a page. The home page (the map) is `url("")`: the base itself, never `//`, which a browser reads as a link to another host. */
   url(path: string): string {
-    return `${this.base.replace(/\/$/, "")}/${path}/`
+    const root = this.base.replace(/\/$/, "")
+    return path ? `${root}/${path}/` : `${root}/`
   }
 
   /** A link to the page of an object, or its plain ID when the study has no such object. */
@@ -205,6 +207,7 @@ function messagePage(title: string, kind: "caution" | "danger", message: string)
     ...SECTIONS.map((s): Page => ({ id: `${s.dir}/index`, title: s.label, label: `All ${s.label.toLowerCase()}`, order: 0, body: waiting })),
     { id: "verdicts", title: "Verdicts", order: 0, body: waiting },
     { id: "report", title: "Report", order: 0, body: waiting },
+    { id: "presentation", title: "Presentation", order: 0, body: waiting },
     { id: "papers/index", title: "Papers", label: "All papers", order: 0, body: waiting },
   ]
 }
@@ -939,8 +942,8 @@ async function reportPage(ctx: Context): Promise<Page> {
       else if (block.product && !product) out.push(`_${esc(block.product)} does not exist._`, "")
       else if (product) {
         const image = block.as === "image" || block.as === "chart"
-        // The overview product is drawn on the Overview page; a second copy would repeat the element IDs of the SVG.
-        if (product.data.envelope?.kind === "study-overview") out.push(`The study overview is on the [Overview](${ctx.url("")}) page.`, "")
+        // The overview product is the study map of the home page; a second copy would repeat the element IDs of the SVG.
+        if (product.data.envelope?.kind === "study-overview") out.push(`The study overview is drawn on the [map](${ctx.url("")}).`, "")
         else
           out.push(
             image ? await productImage(ctx, product) : `${await productTable(ctx, product, 100, false)}\n\n_${product.id}: ${esc(product.data.envelope?.title ?? "")}_ (${ctx.link(product.id)})`,
@@ -970,6 +973,178 @@ async function reportPage(ctx: Context): Promise<Page> {
     )
   }
   return { id: "report", title: ctx.model.report.title ?? "Report", order: 0, body: out.join("\n") }
+}
+
+// --- Presentation ---------------------------------------------------------------------------------------------------------------------------
+
+/**
+ * The last stage of the research cycle: the study introduced on one page, arranged from its records alone. It covers what `paperflow readme`
+ * writes (the counts and every hypothesis, question, dataset, product, rule, source and report section) and adds the answer of each hypothesis
+ * as the report gives it, with its numbers read from the product cells. It keeps those numbers to itself, so they do not join the table of
+ * numbers of the report. Whether to accept a warning or to publish stays the person's decision: the page states the facts.
+ */
+async function presentationPage(ctx: Context): Promise<Page> {
+  const { model } = ctx
+  const figures: Context["figures"] = new Map()
+  const byId = <T extends { id: string }>(objects: T[]) => [...objects].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  const hypotheses = byId(ctx.of<HypothesisData>("hypothesis").filter((h) => h.data.lifecycle !== "retired"))
+  const sections = byId(ctx.of<SectionData>("section").filter((s) => s.data.status !== "retired"))
+  const products = byId(ctx.of<ProductData>("product"))
+  const errors = model.issues.filter((i) => i.severity === "error").length
+  const warnings = model.issues.length - errors
+  const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+  const written = (s: Obj<SectionData>) => Boolean(s.data.opening) && (s.data.blocks ?? []).length > 0
+  const answering = (h: string) => sections.filter((s) => (s.data.answers ?? []).includes(h))
+  /** Report prose on one line, for a list item or a table cell. */
+  const inline = async (text: string) => (await prose(ctx, text, figures)).replace(/\s+/g, " ").trim()
+
+  const out: string[] = [
+    `An introduction to the study, arranged from its records. Every number is read from a product cell and every verdict is the one recorded; the viewer judges nothing. \`paperflow readme\` writes the same records to \`README.md\`.`,
+    "",
+  ]
+  if (model.info.purpose) out.push(`**${esc(model.info.purpose)}**`, "")
+  out.push(
+    `<p class="pf-counts">Study <code>${esc(model.info.name)}</code>${model.info.language ? `, language <code>${esc(model.info.language)}</code>` : ""}: ${count(ctx.of("source").length, "source")}, ${count(hypotheses.length, "hypothesis", "hypotheses")}, ${count(ctx.of("question").length, "question")}, ${count(ctx.of("dataset").length, "dataset")}, ${count(ctx.of("rule").length, "rule")}, ${count(products.length, "product")}, ${count(sections.length, "report section")}. The <a href="${esc(ctx.url(""))}">map</a> draws how they relate.</p>`,
+    "",
+  )
+
+  // One row per hypothesis, then each answer of the report once: a section often answers several hypotheses.
+  out.push("## Findings", "")
+  if (hypotheses.length === 0) out.push("_The study has no hypothesis yet._", "")
+  else
+    out.push(
+      table(
+        ["Hypothesis", "Recorded verdict", "Answered in"],
+        hypotheses.map((h) => {
+          const v = h.data.verdict
+          const answers = answering(h.id).filter(written)
+          return [
+            `${ctx.link(h.id)} ${cell(h.data.title)}`,
+            `${badge(v?.status ?? "untested")}${v?.judged_by ? ` ${cell(`by ${v.judged_by}${v.judged_at ? `, ${v.judged_at}` : ""}`)}` : ""}`,
+            answers.length > 0 ? ctx.links(answers.map((s) => s.id)) : "not yet",
+          ]
+        }),
+      ),
+      "",
+    )
+  for (const s of sections.filter(written))
+    out.push(`**${await inline(s.data.opening ?? "")}** ${ctx.link(s.id)} ${esc(s.data.title)}${(s.data.answers ?? []).length > 0 ? `, answering ${ctx.links(s.data.answers)}` : ""}.`, "")
+
+  out.push("## Hypotheses", "")
+  if (hypotheses.length === 0) out.push("_None yet._", "")
+  for (const h of hypotheses) {
+    const v = h.data.verdict
+    const rule = h.data.decision_rule
+    const questions = ctx.questionsOf(h.id)
+    out.push(`### ${h.id} ${esc(h.data.title)}`, "")
+    if (h.data.statement) out.push(esc(h.data.statement).replace(/\s+/g, " ").trim(), "")
+    const facts = [
+      questions.length > 0 ? `Split into ${questions.map((q) => `${ctx.link(q.id)} ${esc(q.data.title)}`).join(", ")}.` : "Not split into questions yet.",
+      rule ? `Decision rule v${rule.version ?? "?"}, ${rule.frozen_sha256 ? `frozen ${esc(rule.frozen_at ?? "")}`.trim() : "not frozen"}.` : "No decision rule yet.",
+      (v?.evidence ?? []).length > 0 ? `Evidence: ${ctx.links(v?.evidence)}.` : "",
+      (h.data.basis ?? []).length > 0 ? `Basis: ${ctx.links([...new Set((h.data.basis ?? []).map((b) => b.source))])}.` : "",
+    ].filter(Boolean)
+    out.push(facts.join(" "), "")
+  }
+
+  out.push("## How it was tested", "", "### Questions", "", questionTable(ctx, byId(ctx.of<QuestionData>("question")), true), "")
+  out.push(
+    "### Data",
+    "",
+    table(
+      ["Dataset", "Status", "Needed by", "Derived from", "Rules"],
+      byId(ctx.of<DatasetData>("dataset")).map((d) => [
+        `${ctx.link(d.id)} ${cell(d.data.title)}`,
+        cell(d.data.status ?? "-"),
+        ctx.links(ctx.neededBy(d.id).map((q) => q.id)),
+        ctx.links(d.data.derived_from),
+        cell(list(d.data.derive?.rules)),
+      ]),
+    ),
+    "",
+  )
+  out.push(
+    "### Products",
+    "",
+    table(
+      ["Product", "Kind", "Status", "Inputs", "Answers", "Tests"],
+      products.map((p) => [
+        `${ctx.link(p.id)} ${cell(p.data.envelope?.title ?? "")}`,
+        cell(p.data.envelope?.kind ?? p.data.declared?.kind ?? "-"),
+        `${badge(p.data.envelope?.status ?? p.data.declared?.status ?? "not_computed")}${ctx.staleReason(p.id) ? ` ${badge("stale")}` : ""}`,
+        ctx.links(p.data.declared?.inputs ?? p.data.envelope?.inputs?.map((i) => i.ref)),
+        ctx.links(answersOf(p)),
+        ctx.links(p.data.declared?.tests ?? p.data.envelope?.tests),
+      ]),
+    ),
+    "",
+  )
+  out.push(
+    "### Rules",
+    "",
+    table(
+      ["Rule", "Version", "Used by"],
+      byId(ctx.of<RuleData>("rule")).map((r) => [
+        ctx.link(r.id),
+        cell(String(r.data.version ?? "?")),
+        ctx.links(products.filter((p) => (p.data.declared?.rules ?? []).some((x) => x.split("@")[0] === r.id)).map((p) => p.id)),
+      ]),
+    ),
+    "",
+  )
+
+  out.push(
+    "## Sources",
+    "",
+    table(
+      ["Source", "Type", "Verified", "Basis of"],
+      byId(ctx.of<SourceData>("source")).map((s) => [
+        `${ctx.link(s.id)} ${cell(s.data.csl?.title ?? "")}`,
+        cell(s.data.type ?? "-"),
+        badge(s.data.verified?.status ?? "unverified"),
+        ctx.links(hypotheses.filter((h) => (h.data.basis ?? []).some((b) => b.source === s.id)).map((h) => h.id)),
+      ]),
+    ),
+    "",
+  )
+
+  out.push(
+    "## Report sections",
+    "",
+    `The full text is on the [Report](${ctx.url("report")}) page.`,
+    "",
+    table(
+      ["Section", "Answers", "Uses", "Written"],
+      sections.map((s) => [
+        `${ctx.link(s.id)} ${cell(s.data.title)}`,
+        ctx.links(s.data.answers),
+        ctx.links(s.data.uses),
+        written(s) ? cell([s.data.written_by, s.data.written_at].filter(Boolean).join(", ") || "yes") : "not yet",
+      ]),
+    ),
+    "",
+  )
+
+  const judged = hypotheses.filter((h) => h.data.verdict).length
+  const reported = hypotheses.filter((h) => answering(h.id).some(written)).length
+  out.push(
+    "## Before it is presented",
+    "",
+    `What the records and \`paperflow validate\` and \`verify\` say now. Which warnings to accept, and whether to publish, is the person's decision. The issues are listed on the [Overview](${ctx.url("overview")}).`,
+    "",
+    table(
+      ["Check", "State"],
+      [
+        ["Validation", `${badge(errors === 0 ? "valid" : "invalid")} ${count(errors, "error")}, ${count(warnings, "warning")}`],
+        ["Recorded hashes", `${badge(model.verify.ok ? "hashes ok" : "hash mismatch")} ${model.verify.checked} checked`],
+        ["Products", `${badge(model.stale.length === 0 ? "none stale" : "stale")} ${count(model.stale.length, "stale product")}`],
+        ["Verdicts", `${judged} of ${count(hypotheses.length, "hypothesis", "hypotheses")} judged`],
+        ["Report", `${reported} of ${count(hypotheses.length, "hypothesis", "hypotheses")} answered by a written section`],
+      ],
+    ),
+    "",
+  )
+  return { id: "presentation", title: model.info.title, label: "Presentation", description: model.info.purpose, order: 0, body: out.join("\n") }
 }
 
 // --- Section indexes ------------------------------------------------------------------------------------------------------------------------
@@ -1124,7 +1299,7 @@ export async function buildPages(state: StudyState, base = "/", today = localDat
     children.forEach((p, i) => (p.order = i + 1))
     pages.push(indexPage(ctx, section.dir, section.label, section.kind, children), ...children)
   }
-  pages.push(verdictsPage(ctx), await reportPage(ctx))
+  pages.push(verdictsPage(ctx), await reportPage(ctx), await presentationPage(ctx))
   // After the report, which owns the table of numbers of the report: a paper keeps its own figures.
   pages.push(...(await paperPages(ctx)))
   return pages

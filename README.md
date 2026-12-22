@@ -22,6 +22,7 @@ The home page is the map. The left menu has one first-level entry per stage of t
 | Products | One page per product: status, the questions it answers (and a note when it joins several), limits, bar charts of the measure columns, a sortable data table with an in-browser hash check, lineage, columns |
 | Verdicts | Every recorded verdict with who judged it and the decision rule |
 | Report | The report sections, with numbers read from the product cells and a table that lists each of them |
+| Presentation | The last stage of the research cycle: the study introduced on one page, built from its records alone. The purpose and counts, the findings (each hypothesis with its recorded verdict, and each answer of the report with its numbers read from the product cells), every hypothesis, question, dataset, product, rule, source and report section, and what still stands before it is presented (validation, hashes, stale products, verdicts, report). It covers what `paperflow readme` writes to `README.md`, which the CLI still does |
 | Papers | One group per paper that draws on the study: an overview (claim, studies, sections, scope, issues, snapshots), one page per section, the review comments and the materials. See [Papers](#papers) |
 
 The study is read with the Paperflow CLI (`ls`, `get`, `status`, `validate`, `verify`, `schedule`, all with `--json`) and a few plain files (`STUDY.yaml`, the report text, product tables). The viewer never writes to the study.

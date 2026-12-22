@@ -28,6 +28,7 @@ export default defineConfig({
         { label: "Products", collapsed: true, items: [{ autogenerate: { directory: "products" } }] },
         { label: "Verdicts", slug: "verdicts" },
         { label: "Report", slug: "report" },
+        { label: "Presentation", slug: "presentation" },
         { label: "Papers", collapsed: true, items: [{ autogenerate: { directory: "papers", collapsed: true } }] },
       ],
     }),
