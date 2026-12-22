@@ -1350,9 +1350,6 @@ function indexPage(ctx: Context, dir: string, label: string, kind: Kind, childre
 
 // --- Team and schedule ----------------------------------------------------------------------------------------------------------------------
 
-/** The reserved actors of the study: they finish stages, but they are never team members. */
-const RESERVED = new Set(["llm", "llm-draft"])
-
 /** The state of the team and the schedule when the CLI could not give them: an older CLI has no `schedule` command. The rest of the site still shows. */
 function unscheduled(ctx: Context, what: string): string {
   const reason = esc(ctx.model.scheduleProblem ?? "The schedule is not available.").replace(/\n/g, "<br>")
@@ -1371,7 +1368,7 @@ function teamPage(ctx: Context): Page {
       return note(
         "note",
         "No team is recorded.",
-        "Add a <code>TEAM.yaml</code> to the study, or name a shared team file with <code>team:</code> in <code>STUDY.yaml</code>. The schedule still shows the stages and their dates.",
+        "Every study has a team, and every actor it records is a member: add a <code>TEAM.yaml</code> to the study, or name a shared team file with <code>team:</code> in <code>STUDY.yaml</code> (<code>paperflow validate</code> reports <code>E-NO-TEAM</code> until then). The schedule still shows the stages and their dates.",
       )
 
     const out: string[] = [
@@ -1405,7 +1402,7 @@ function teamPage(ctx: Context): Page {
       "",
     )
     const known = new Set(team.members.map((m) => m.id))
-    const outside = [...new Set(rows.flatMap((r) => [r.assignee ?? "", ...r.finishedBy]))].filter((id) => id !== "" && !known.has(id) && !RESERVED.has(id)).sort()
+    const outside = [...new Set(rows.flatMap((r) => [r.assignee ?? "", ...r.finishedBy]))].filter((id) => id !== "" && !known.has(id)).sort()
     if (outside.length > 0) out.push(`<p class="pf-aside">Not in the team, but named in the schedule: ${outside.map((id) => code(id)).join(", ")}.</p>`, "")
     return out.join("\n")
   })()

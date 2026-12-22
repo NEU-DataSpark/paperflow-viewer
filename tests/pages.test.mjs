@@ -224,7 +224,14 @@ await test("the team lists each member with the period, the stages assigned and 
     /<a class="pf-ent" data-kind="hypothesis" data-id="H-001" href="\/hypotheses\/h-001\/">H-001<\/a> Rule, 2026-12-01 to 2026-12-10 <span class="pf-badge pf-finished">finished<\/span> <span class="pf-badge pf-late">late<\/span>/,
   )
   assert.match(team, /Rule on 2026-12-12/, "alice finished the rule on the day it was finished")
-  assert.doesNotMatch(team, /llm/, "the reserved actors are not members")
+  assert.doesNotMatch(team, /Not in the team/, "every actor in the schedule is a member")
+})
+
+await test("an actor who is not a member is named on the team page, llm included: there are no reserved actors", async () => {
+  const state = await loadStudy(fixture())
+  state.model.schedule.rows[0].finishedBy = ["llm"]
+  const team = pageOf(await pinned(state), "team").body
+  assert.match(team, /Not in the team, but named in the schedule: `llm`\./)
 })
 
 await test("a study without a team says so on the team page, and its schedule still shows", async () => {
@@ -261,7 +268,7 @@ await test("the current stage of a hypothesis shows its assignee and due date, a
 
 await test("who drafted, collected, built and wrote a record is shown beside it", async () => {
   const pages = await pinned(await loadStudy(fixture()))
-  assert.match(pageOf(pages, "questions/q-001").body, /<dt>Drafted by<\/dt><dd>llm-draft on 2026-12-01<\/dd>/)
+  assert.match(pageOf(pages, "questions/q-001").body, /<dt>Drafted by<\/dt><dd>alice on 2026-12-01<\/dd>/)
   assert.match(pageOf(pages, "data/d-001").body, /<dt>Collected<\/dt><dd>2026-12-02 by alice<\/dd>/)
   assert.match(pageOf(pages, "products/p-001").body, /<dt>Built<\/dt><dd>2026-12-03 by alice<\/dd>/)
   assert.match(pageOf(pages, "report").body, /<p class="pf-aside">Written by bob on 2026-12-04\.<\/p>/)
@@ -280,7 +287,7 @@ await test("the presentation introduces the study from its records, with the ans
   assert.match(body, /The <a href="\/">map<\/a> draws how they relate/)
   assert.match(
     body,
-    /\| <a class="pf-ent" data-kind="hypothesis" data-id="H-001" href="\/hypotheses\/h-001\/">H-001<\/a> Addition is associative \| <span class="pf-badge pf-supported">supported<\/span> by llm \| <a class="pf-ent" data-kind="section" data-id="R-1"/,
+    /\| <a class="pf-ent" data-kind="hypothesis" data-id="H-001" href="\/hypotheses\/h-001\/">H-001<\/a> Addition is associative \| <span class="pf-badge pf-supported">supported<\/span> by bob \| <a class="pf-ent" data-kind="section" data-id="R-1"/,
   )
   assert.match(
     body,

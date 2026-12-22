@@ -18,7 +18,7 @@ export function fixture({ hostile = false, paper = false, legacy = false, noTeam
 
   const title = hostile ? "<script>alert(1)</script> | pipe" : "Addition is associative"
   const objects = {
-    "S-001": { id: "S-001", kind: "source", file: "sources/S-001/source.yaml", data: { id: "S-001", type: "web", csl: { title: "A source" }, verified: { status: "verified", by: "llm" } } },
+    "S-001": { id: "S-001", kind: "source", file: "sources/S-001/source.yaml", data: { id: "S-001", type: "web", csl: { title: "A source" }, verified: { status: "verified", by: "alice" } } },
     "H-001": {
       id: "H-001",
       kind: "hypothesis",
@@ -42,7 +42,7 @@ export function fixture({ hostile = false, paper = false, legacy = false, noTeam
           support_if: { all: ["T1", "T2"] },
           refute_if: { any: [] },
         },
-        verdict: { status: "supported", judged_by: "llm", evidence: ["P-001"], reasons: "No counterexample." },
+        verdict: { status: "supported", judged_by: "bob", evidence: ["P-001"], reasons: "No counterexample." },
       },
     },
     "Q-001": {
@@ -57,7 +57,7 @@ export function fixture({ hostile = false, paper = false, legacy = false, noTeam
         approach: "Count the triples where both orders agree.",
         status: "active",
         data_needs: ["D-001"],
-        drafted_by: "llm-draft",
+        drafted_by: "alice",
         drafted_at: "2026-12-01",
       },
     },
@@ -149,7 +149,7 @@ export function fixture({ hostile = false, paper = false, legacy = false, noTeam
               ],
             },
       rows: [
-        { hypothesis: "H-001", title, stage: "questions", state: "finished", finishedBy: ["llm"] },
+        { hypothesis: "H-001", title, stage: "questions", state: "finished", finishedBy: ["alice"] },
         {
           hypothesis: "H-001",
           title,

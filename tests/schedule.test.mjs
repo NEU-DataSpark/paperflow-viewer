@@ -8,7 +8,7 @@ import { dateState, localDate, timeline } from "../src/derive/schedule.ts"
 const row = (over) => ({ hypothesis: "H-001", title: "T", stage: "rule", state: "current", finishedBy: [], ...over })
 
 const rows = [
-  row({ stage: "questions", state: "finished", finishedBy: ["llm"] }),
+  row({ stage: "questions", state: "finished", finishedBy: ["alice"] }),
   row({ stage: "rule", state: "finished", assignee: "alice", start: "2026-12-01", due: "2026-12-10", started: "2026-12-02", finishedBy: ["alice"], finishedAt: "2026-12-12" }),
   row({ stage: "data", state: "finished", assignee: "bob", start: "2026-12-11", due: "2026-12-15", started: "2026-12-11", finishedBy: ["bob"], finishedAt: "2026-12-14" }),
   row({ stage: "products", state: "current", assignee: "alice", start: "2026-12-16", due: "2026-12-20", started: "2026-12-17" }),
