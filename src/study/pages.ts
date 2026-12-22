@@ -6,10 +6,27 @@ import { barCharts } from "../derive/charts.ts"
 import { graphData, type GraphData, type GraphNode } from "../derive/graph.ts"
 import { drawMap, gapLabel, mapLegend, STAGES, stageName } from "../derive/map.ts"
 import { checkText, gauge, observe, whereText, type Observation } from "../derive/rules.ts"
+import { dateState, localDate, timeline } from "../derive/schedule.ts"
 import { cell, esc, formatValue, parseCsv } from "./format.ts"
 import { paperPages } from "./paper-pages.ts"
 import { insideStudy } from "./load.ts"
-import type { Column, DatasetData, HypothesisData, Kind, Obj, ProductData, ProductEnvelope, QuestionData, RuleData, RuleTest, SectionData, SourceData, StudyModel, StudyState } from "./types.ts"
+import type {
+  Column,
+  DatasetData,
+  HypothesisData,
+  Kind,
+  Obj,
+  ProductData,
+  ProductEnvelope,
+  QuestionData,
+  RuleData,
+  RuleTest,
+  ScheduleRow,
+  SectionData,
+  SourceData,
+  StudyModel,
+  StudyState,
+} from "./types.ts"
 
 // Turns what a study records into the pages of the site: Markdown with a little inline HTML. The pages arrange; they never judge or compute.
 
@@ -60,6 +77,13 @@ export function table(headers: readonly string[], rows: readonly (readonly strin
   return `<div class="pf-tablewrap pf-grid">\n\n${lines}\n\n</div>`
 }
 
+/** A due date as a table cell: the date, and an `overdue` badge when the stage is not finished and the date has passed. `today` is the local day of the render. */
+export function dueText(due: string | undefined, today: string): string {
+  if (due === undefined) return "-"
+  const late = dateState({ finished: false, due }, today)
+  return `${esc(due)}${late ? ` ${badge(late)}` : ""}`
+}
+
 export function badge(status: string | undefined): string {
   const name = status ?? "none"
   return `<span class="pf-badge pf-${esc(name.replace(/[^a-z0-9_-]+/gi, "-").toLowerCase())}">${esc(name)}</span>`
@@ -81,9 +105,12 @@ export class Context {
   readonly figures = new Map<string, { ref: string; recorded: string; shown: string }>()
   readonly model: StudyModel
   readonly base: string
-  constructor(model: StudyModel, base: string) {
+  /** The local day of the render (YYYY-MM-DD). Overdue and late are judged against it; the CLI never does. */
+  readonly today: string
+  constructor(model: StudyModel, base: string, today: string) {
     this.model = model
     this.base = base
+    this.today = today
     for (const o of model.objects) this.byId.set(o.id, o)
   }
 
@@ -173,6 +200,8 @@ function messagePage(title: string, kind: "caution" | "danger", message: string)
   return [
     { id: "index", title, order: 0, body: note(kind, title, esc(message).replace(/\n/g, "<br>")) },
     { id: "overview", title: "Overview", order: 0, body: waiting },
+    { id: "team", title: "Team", order: 0, body: waiting },
+    { id: "schedule", title: "Schedule", order: 0, body: waiting },
     ...SECTIONS.map((s): Page => ({ id: `${s.dir}/index`, title: s.label, label: `All ${s.label.toLowerCase()}`, order: 0, body: waiting })),
     { id: "verdicts", title: "Verdicts", order: 0, body: waiting },
     { id: "report", title: "Report", order: 0, body: waiting },
@@ -211,8 +240,8 @@ function overview(ctx: Context): Page {
   out.push("## Where each hypothesis stands", "", "The stage is the earliest step of the research cycle that is not finished. It is read from the records and judges nothing.", "")
   out.push(
     table(
-      ["Hypothesis", "Title", "Stage", "Next skill", "Why"],
-      model.stages.hypotheses.map((h) => [ctx.link(h.id), cell(h.title), badge(stageName(h.stage)), code(h.skill), cell(h.reason)]),
+      ["Hypothesis", "Title", "Stage", "Next skill", "Why", "Assignee", "Due"],
+      model.stages.hypotheses.map((h) => [ctx.link(h.id), cell(h.title), badge(stageName(h.stage)), code(h.skill), cell(h.reason), cell(h.assignee ?? "-"), dueText(h.due, ctx.today)]),
     ),
     "",
   )
@@ -284,9 +313,15 @@ function mapPage(ctx: Context): Page {
   const hypotheses = data.nodes.filter((n) => n.column === "hypothesis")
   const stages = STAGES.map((st) => ({ st, items: hypotheses.filter((h) => h.stage?.key === st.key) })).filter((g) => g.items.length > 0)
   const unreported = hypotheses.filter((h) => !h.stage)
+  /** The assignee and due date of the current stage, with `overdue` when it has passed; empty when the plan sets neither. */
+  const planLine = (stage: { assignee?: string; due?: string }) => {
+    if (!stage.assignee && !stage.due) return ""
+    const late = stage.due ? dateState({ finished: false, due: stage.due }, ctx.today) : undefined
+    return `<div class="pf-li-why">${one([stage.assignee ? `assigned to ${stage.assignee}` : "", stage.due ? `due ${stage.due}` : "", late ?? ""].filter(Boolean).join(", "))}</div>`
+  }
   const item = (h: GraphNode) =>
     `<li><button type="button" class="pf-locate" data-focus="${esc(h.id)}"><span class="pf-li-id">${esc(h.id)}</span> ${one(h.title)}</button>${nodeLink(h)}${
-      h.stage && h.stage.key !== "done" ? `<div class="pf-li-next">Next: ${one(h.stage.skill)}</div><div class="pf-li-why">${one(h.stage.reason)}</div>` : ""
+      h.stage && h.stage.key !== "done" ? `<div class="pf-li-next">Next: ${one(h.stage.skill)}</div><div class="pf-li-why">${one(h.stage.reason)}</div>${planLine(h.stage)}` : ""
     }${h.gaps.length > 0 ? `<div class="pf-li-gap">${one(gapLabel(h))}</div>` : ""}</li>`
   const group = (title: string, items: GraphNode[], open: boolean) =>
     `<details class="pf-group"${open ? " open" : ""}><summary>${esc(title)} <span class="pf-count">${items.length}</span></summary><ul>${items.map(item).join("")}</ul></details>`
@@ -450,7 +485,7 @@ async function hypothesisPage(ctx: Context, o: Obj<HypothesisData>): Promise<Pag
   if (h.statement) out.push(esc(h.statement), "")
   if (h.prediction) out.push(`**Prediction.** ${esc(h.prediction)}`, "")
   out.push(
-    `<p class="pf-status">${stage ? `${badge(stageName(stage.stage))} ${esc(stage.reason)} · ` : ""}${badge(h.lifecycle ?? "draft")}${h.registered_at ? ` registered ${esc(h.registered_at)}` : ""}${h.drafted_by ? ` · drafted by ${esc(h.drafted_by)}` : ""}</p>`,
+    `<p class="pf-status">${stage ? `${badge(stageName(stage.stage))} ${esc(stage.reason)}${stage.assignee ? ` · assigned to ${esc(stage.assignee)}` : ""}${stage.due ? ` · due ${dueText(stage.due, ctx.today)}` : ""} · ` : ""}${badge(h.lifecycle ?? "draft")}${h.registered_at ? ` registered ${esc(h.registered_at)}` : ""}${h.drafted_by ? ` · drafted by ${esc(h.drafted_by)}${h.drafted_at ? ` on ${esc(h.drafted_at)}` : ""}` : ""}</p>`,
     "",
   )
 
@@ -512,7 +547,10 @@ function questionPage(ctx: Context, o: Obj<QuestionData>): Page {
   const q = o.data
   const out: string[] = []
   if (q.question) out.push(`**${esc(q.question)}**`, "")
-  out.push(`<p class="pf-status">${badge(q.status ?? "active")}${q.drafted_by ? ` drafted by ${esc(q.drafted_by)}` : ""}${q.superseded_by ? ` · superseded by ${esc(q.superseded_by)}` : ""}</p>`, "")
+  out.push(
+    `<p class="pf-status">${badge(q.status ?? "active")}${q.drafted_by ? ` drafted by ${esc(q.drafted_by)}${q.drafted_at ? ` on ${esc(q.drafted_at)}` : ""}` : ""}${q.superseded_by ? ` · superseded by ${esc(q.superseded_by)}` : ""}</p>`,
+    "",
+  )
   if (q.approach) out.push(`**Approach.** ${esc(q.approach)}`, "")
 
   const hypothesis = q.hypothesis ? (ctx.byId.get(q.hypothesis) as Obj<HypothesisData> | undefined) : undefined
@@ -617,7 +655,7 @@ async function datasetPage(ctx: Context, o: Obj<DatasetData>): Promise<Page> {
               .map((x) => x.id),
           ),
         ],
-        ["Collected", cell(d.collected_at ?? "-")],
+        ["Collected", cell(d.collected_at ? `${d.collected_at}${d.collected_by ? ` by ${d.collected_by}` : ""}` : "-")],
         ["Raw data", cell(d.raw ? `${d.raw.storage ?? "git"}${d.raw.readonly ? ", read-only" : ""}${d.raw.uri ? `, ${d.raw.uri}` : ""}` : "-")],
         ["Collect with", d.method?.collect ? code(d.method.collect) : "-"],
         ["Derived with", d.derive?.command ? code(d.derive.command) : "-"],
@@ -757,7 +795,7 @@ async function productPage(ctx: Context, o: Obj<ProductData>): Promise<Page> {
   const out: string[] = []
   if (e?.question) out.push(`**Question.** ${esc(e.question)}`, "")
   out.push(
-    `<p class="pf-status">${badge(e?.status ?? "not built")} ${esc(e?.kind ?? declared?.kind ?? "")}${e?.built_at ? ` · built ${esc(e.built_at)}` : ""}${ctx.staleReason(o.id) ? ` · ${badge("stale")}` : ""}</p>`,
+    `<p class="pf-status">${badge(e?.status ?? "not built")} ${esc(e?.kind ?? declared?.kind ?? "")}${e?.built_at ? ` · built ${esc(e.built_at)}${e.built_by ? ` by ${esc(e.built_by)}` : ""}` : ""}${ctx.staleReason(o.id) ? ` · ${badge("stale")}` : ""}</p>`,
     "",
     productNotes(ctx, o),
     "",
@@ -892,6 +930,8 @@ async function reportPage(ctx: Context): Promise<Page> {
   if (sections.length === 0) out.push("_The report has no sections yet._", "")
   for (const s of sections) {
     out.push(`## ${s.id} ${esc(s.data.title)}`, "")
+    if (s.data.written_by || s.data.written_at)
+      out.push(`<p class="pf-aside">Written${s.data.written_by ? ` by ${esc(s.data.written_by)}` : ""}${s.data.written_at ? ` on ${esc(s.data.written_at)}` : ""}.</p>`, "")
     if (s.data.opening) out.push(`**${(await prose(ctx, s.data.opening)).trim()}**`, "")
     for (const block of s.data.blocks ?? []) {
       const product = block.product ? (ctx.byId.get(block.product) as Obj<ProductData> | undefined) : undefined
@@ -956,16 +996,121 @@ function indexPage(ctx: Context, dir: string, label: string, kind: Kind, childre
   return { id: `${dir}/index`, title: label, label: `All ${label.toLowerCase()}`, order: 0, body }
 }
 
+// --- Team and schedule ----------------------------------------------------------------------------------------------------------------------
+
+/** The reserved actors of the study: they finish stages, but they are never team members. */
+const RESERVED = new Set(["llm", "llm-draft"])
+
+/** The state of the team and the schedule when the CLI could not give them: an older CLI has no `schedule` command. The rest of the site still shows. */
+function unscheduled(ctx: Context, what: string): string {
+  const reason = esc(ctx.model.scheduleProblem ?? "The schedule is not available.").replace(/\n/g, "<br>")
+  return note("caution", `${what} cannot be shown.`, `${reason} The team and the schedule need a Paperflow CLI with the <code>schedule</code> command.`)
+}
+
+/** The team: its members, the period each was in it, the stages assigned to each and the stages each finished, linked to their hypotheses. */
+function teamPage(ctx: Context): Page {
+  const schedule = ctx.model.schedule
+  const stageOf = (r: ScheduleRow) => `${ctx.link(r.hypothesis)} ${esc(stageName(r.stage))}`
+  const body = ((): string => {
+    if (!schedule) return unscheduled(ctx, "The team")
+    const team = schedule.team
+    if (!team && schedule.teamError) return note("caution", "The team file cannot be read.", `${esc(schedule.teamError)}. Until it is fixed, actors and assignees are not checked against the team.`)
+    if (!team)
+      return note(
+        "note",
+        "No team is recorded.",
+        "Add a <code>TEAM.yaml</code> to the study, or name a shared team file with <code>team:</code> in <code>STUDY.yaml</code>. The schedule still shows the stages and their dates.",
+      )
+
+    const out: string[] = [
+      `<p class="pf-status">Team ${team.name ? `<strong>${esc(team.name)}</strong> ` : ""}read from ${code(team.file)}, ${team.members.length} ${team.members.length === 1 ? "member" : "members"}.</p>`,
+      "",
+    ]
+    const rows = schedule.rows
+    out.push(
+      table(
+        ["ID", "Name", "Role", "Period", "Assigned stages", "Finished stages"],
+        team.members.map((m) => {
+          const assigned = rows.filter((r) => r.assignee === m.id)
+          const finished = rows.filter((r) => r.finishedBy.includes(m.id))
+          return [
+            code(m.id),
+            cell(m.name ?? "-"),
+            cell(m.role ?? "-"),
+            cell(`${m.from} to ${m.to ?? "now"}`),
+            assigned.length > 0
+              ? assigned
+                  .map((r) => {
+                    const late = dateState({ finished: r.state === "finished", due: r.due, finishedAt: r.finishedAt }, ctx.today)
+                    return `${stageOf(r)}, ${cell(`${r.start ?? "?"} to ${r.due ?? "?"}`)} ${badge(r.state)}${late ? ` ${badge(late)}` : ""}`
+                  })
+                  .join("<br>")
+              : "-",
+            finished.length > 0 ? finished.map((r) => `${stageOf(r)} on ${cell(r.finishedAt ?? "?")}`).join("<br>") : "-",
+          ]
+        }),
+      ),
+      "",
+    )
+    const known = new Set(team.members.map((m) => m.id))
+    const outside = [...new Set(rows.flatMap((r) => [r.assignee ?? "", ...r.finishedBy]))].filter((id) => id !== "" && !known.has(id) && !RESERVED.has(id)).sort()
+    if (outside.length > 0) out.push(`<p class="pf-aside">Not in the team, but named in the schedule: ${outside.map((id) => code(id)).join(", ")}.</p>`, "")
+    return out.join("\n")
+  })()
+  return { id: "team", title: "Team", label: "Team", order: 0, body }
+}
+
+/** The schedule: the stages of each hypothesis with the plan and the recorded work, a timeline of them, and the timing badge of each stage. */
+function schedulePage(ctx: Context): Page {
+  const schedule = ctx.model.schedule
+  if (!schedule) return { id: "schedule", title: "Schedule", label: "Schedule", order: 0, body: unscheduled(ctx, "The schedule") }
+  const out: string[] = [
+    `The stages of each hypothesis, in order, with the dates and people the plan sets and the work the study records. The timing badges are read against today (${esc(ctx.today)}): a stage is <em>overdue</em> when it is not finished and its due date has passed, <em>late</em> when it was finished after its due date, and <em>on time</em> when it was finished by it. The Paperflow CLI does not judge this.`,
+    "",
+  ]
+  const svg = timeline(schedule.rows, ctx.today)
+  // The drawing is one line, so the Markdown processor leaves it alone.
+  out.push(svg ? `<div class="pf-timeline-wrap">${svg}</div>` : "_No stage has a person or a date yet. A stage is planned with `paperflow assign`._", "")
+
+  const groups = new Map<string, ScheduleRow[]>()
+  for (const r of schedule.rows) groups.set(r.hypothesis, [...(groups.get(r.hypothesis) ?? []), r])
+  if (groups.size === 0) out.push("_No hypothesis is active yet._", "")
+  for (const [id, rows] of groups) {
+    out.push(`## ${ctx.link(id)} ${esc(rows[0]!.title)}`, "")
+    out.push(
+      table(
+        ["Stage", "Assignee", "Planned start", "Due", "Started", "State", "Finished by", "Finished on", "Timing"],
+        rows.map((r) => {
+          const timing = dateState({ finished: r.state === "finished", due: r.due, finishedAt: r.finishedAt }, ctx.today)
+          return [
+            cell(stageName(r.stage)),
+            cell(`${r.assignee ?? "-"}${r.note ? ` (${r.note})` : ""}`),
+            cell(r.start ?? "-"),
+            cell(r.due ?? "-"),
+            cell(r.started ?? "-"),
+            badge(r.state),
+            cell(r.finishedBy.length > 0 ? r.finishedBy.join(", ") : "-"),
+            cell(r.finishedAt ?? "-"),
+            timing ? badge(timing) : "-",
+          ]
+        }),
+      ),
+      "",
+    )
+  }
+  return { id: "schedule", title: "Schedule", label: "Schedule", order: 0, body: out.join("\n") }
+}
+
 // --- Entry point ----------------------------------------------------------------------------------------------------------------------------
 
-/** Every page of the site for the state of the mounted study. The sidebar order is the order of `order`: the index of a section first, then its objects by ID. */
-export async function buildPages(state: StudyState, base = "/"): Promise<Page[]> {
+/** Every page of the site for the state of the mounted study. The sidebar order is the order of `order`: the index of a section first, then its objects by ID. `today` is the local day of the render. */
+export async function buildPages(state: StudyState, base = "/", today = localDate(new Date())): Promise<Page[]> {
   if (state.state === "empty") return messagePage("No study attached", "caution", state.message)
   if (state.state === "error")
     return messagePage("The study cannot be read", "danger", `${state.message}${state.issues?.length ? `\n\n${state.issues.map((i) => `- ${i.code}: ${esc(i.message)}`).join("\n")}` : ""}`)
 
-  const ctx = new Context(state.model, base)
-  const pages: Page[] = [mapPage(ctx), overview(ctx)]
+  const ctx = new Context(state.model, base, today)
+  const pages: Page[] = [mapPage(ctx), overview(ctx), teamPage(ctx), schedulePage(ctx)]
   const sortById = <T>(objects: Obj<T>[]) => [...objects].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 
   for (const section of SECTIONS) {

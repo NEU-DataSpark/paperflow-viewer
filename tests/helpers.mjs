@@ -3,8 +3,11 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-/** A small study on disk and a stand-in for the Paperflow CLI that answers `--json` from fixed data, so the tests do not need the real CLI. */
-export function fixture({ hostile = false, paper = false } = {}) {
+/**
+ * A small study on disk and a stand-in for the Paperflow CLI that answers `--json` from fixed data, so the tests do not need the real CLI.
+ * `legacy` makes the stand-in an older CLI without the `schedule` command; `noTeam` makes the schedule name no team; `brokenTeam` makes it report a team file that cannot be read.
+ */
+export function fixture({ hostile = false, paper = false, legacy = false, noTeam = false, brokenTeam = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), "viewer-study-"))
   writeFileSync(join(root, "STUDY.yaml"), "name: demo\ntitle: Demo study\npurpose: A study for tests\nlanguage: en\n")
   mkdirSync(join(root, "products", "P-001"), { recursive: true })
@@ -54,6 +57,8 @@ export function fixture({ hostile = false, paper = false } = {}) {
         approach: "Count the triples where both orders agree.",
         status: "active",
         data_needs: ["D-001"],
+        drafted_by: "llm-draft",
+        drafted_at: "2026-12-01",
       },
     },
     "Q-002": {
@@ -70,7 +75,7 @@ export function fixture({ hostile = false, paper = false } = {}) {
         data_needs: ["D-002"],
       },
     },
-    "D-001": { id: "D-001", kind: "dataset", file: "data/D-001/dataset.yaml", data: { id: "D-001", title: "Triples" } },
+    "D-001": { id: "D-001", kind: "dataset", file: "data/D-001/dataset.yaml", data: { id: "D-001", title: "Triples", collected_at: "2026-12-02", collected_by: "alice" } },
     "D-002": { id: "D-002", kind: "dataset", file: "data/D-002/dataset.yaml", data: { id: "D-002", title: "Triple counts", derived_from: ["D-001"] } },
     equality: { id: "equality", kind: "rule", file: "rules/equality.yaml", data: { name: "equality", version: 2, params: {}, definitions: { equal: "exactly" } } },
     "P-001": {
@@ -86,6 +91,8 @@ export function fixture({ hostile = false, paper = false } = {}) {
           key: ["domain"],
           outputs: [{ role: "data", path: "data.csv", sha256: createHash("sha256").update("domain,n,rate\ninteger,2000,0.315\n").digest("hex") }],
           kind: "table",
+          built_by: "alice",
+          built_at: "2026-12-03",
           columns: [{ name: "rate", format: "0.0%" }],
           limits: [{ text: "Sample only", severity: "warn" }],
         },
@@ -95,14 +102,61 @@ export function fixture({ hostile = false, paper = false } = {}) {
       id: "R-1",
       kind: "section",
       file: "presentation/report.yaml",
-      data: { id: "R-1", title: "Results", opening: "Opening", answers: ["H-001"], uses: ["P-001"], blocks: [{ text: "text.md#r-1" }, { product: "P-001", as: "table" }] },
+      data: {
+        id: "R-1",
+        title: "Results",
+        opening: "Opening",
+        answers: ["H-001"],
+        uses: ["P-001"],
+        written_by: "bob",
+        written_at: "2026-12-04",
+        blocks: [{ text: "text.md#r-1" }, { product: "P-001", as: "table" }],
+      },
     },
   }
   const answers = {
     ls: { objects: Object.values(objects).map(({ id, kind, file, data }) => ({ id, kind, file, title: data.title ?? id })) },
-    status: { stale: [], stages: { next: "rule", hypotheses: [{ id: "H-001", title, stage: "done", skill: "none", reason: "verdict recorded" }] } },
+    status: {
+      stale: [],
+      stages: { next: "data", hypotheses: [{ id: "H-001", title, stage: "products", skill: "paperflow product", reason: "no product built yet", assignee: "alice", due: "2026-12-20" }] },
+    },
     validate: { issues: [{ code: "W-UNVERIFIED", severity: "warning", id: "S-001", file: "sources/S-001/source.yaml", message: "not verified" }] },
     verify: { ok: true, checked: 3, notChecked: [], issues: [] },
+    // A team of two and the six stages of H-001: one stage late, one on time, one overdue (today is pinned at 2026-12-21 by the tests), two still to come.
+    schedule: {
+      study: "demo",
+      ...(brokenTeam ? { teamError: "the team file TEAM.yaml cannot be read; run paperflow validate for the errors" } : {}),
+      team:
+        noTeam || brokenTeam
+          ? null
+          : {
+              file: "../team/TEAM.yaml",
+              name: "demo team",
+              members: [
+                { id: "alice", name: "Alice Example", role: "driver", from: "2026-09-01" },
+                { id: "bob", role: "reviewer", from: "2026-09-01", to: "2027-01-31" },
+              ],
+            },
+      rows: [
+        { hypothesis: "H-001", title, stage: "questions", state: "finished", finishedBy: ["llm"] },
+        {
+          hypothesis: "H-001",
+          title,
+          stage: "rule",
+          state: "finished",
+          assignee: "alice",
+          start: "2026-12-01",
+          due: "2026-12-10",
+          started: "2026-12-02",
+          finishedBy: ["alice"],
+          finishedAt: "2026-12-12",
+        },
+        { hypothesis: "H-001", title, stage: "data", state: "finished", assignee: "bob", start: "2026-12-11", due: "2026-12-15", started: "2026-12-11", finishedBy: ["bob"], finishedAt: "2026-12-14" },
+        { hypothesis: "H-001", title, stage: "products", state: "current", assignee: "alice", start: "2026-12-16", due: "2026-12-20", started: "2026-12-17", finishedBy: [] },
+        { hypothesis: "H-001", title, stage: "verdict", state: "waiting", assignee: "bob", start: "2027-01-04", due: "2027-01-08", finishedBy: [] },
+        { hypothesis: "H-001", title, stage: "report", state: "waiting", finishedBy: [] },
+      ],
+    },
   }
   // A paper that draws on this study: `studies: {demo: ../..}` is the attached study.
   const paperAnswers = {}
@@ -155,7 +209,10 @@ const answers = ${JSON.stringify(answers)}
 const paperAnswers = ${JSON.stringify(paperAnswers)}
 const objects = ${JSON.stringify(objects)}
 if (cmd === "paper") process.stdout.write(JSON.stringify(paperAnswers[id] ?? {}))
-else if (cmd === "get") process.stdout.write(JSON.stringify(objects[id] ?? {}))
+else if (cmd === "schedule" && ${legacy}) {
+  process.stderr.write("error: unknown command 'schedule'\\n")
+  process.exit(2)
+} else if (cmd === "get") process.stdout.write(JSON.stringify(objects[id] ?? {}))
 else process.stdout.write(JSON.stringify(answers[cmd] ?? {}))
 `,
   )

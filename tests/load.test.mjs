@@ -85,3 +85,21 @@ await test("a paper that cannot be read is a problem to show, and the study stil
   assert.equal(state.model.paperProblems.length, 1)
   assert.match(state.model.paperProblems[0].dir, /broken$/)
 })
+
+await test("the schedule and the team are read through `paperflow schedule`; an older CLI without it is a problem to show, not a failure", async () => {
+  const state = await loadStudy(fixture())
+  assert.equal(state.model.schedule.rows.length, 6)
+  assert.deepEqual(
+    state.model.schedule.team.members.map((m) => [m.id, m.to]),
+    [
+      ["alice", undefined],
+      ["bob", "2027-01-31"],
+    ],
+  )
+  assert.equal(state.model.stages.hypotheses[0].assignee, "alice")
+  assert.equal(state.model.scheduleProblem, undefined)
+  const old = await loadStudy(fixture({ legacy: true }))
+  assert.equal(old.state, "ok")
+  assert.equal(old.model.schedule, undefined)
+  assert.match(old.model.scheduleProblem, /schedule/)
+})

@@ -2,6 +2,7 @@ import { resolve, sep } from "node:path"
 
 import type { Loader } from "astro/loaders"
 
+import { localDate } from "../derive/schedule.ts"
 import { renderBlocks } from "../render/blocks.ts"
 import { loadStudy } from "../study/load.ts"
 import { buildPages } from "../study/pages.ts"
@@ -92,6 +93,16 @@ export function studyLoader(options: StudyLoaderOptions): Loader {
           timer = setTimeout(() => void schedule(), 250)
         })
         logger.info(`watching ${watched.join(", ")}`)
+
+        // Overdue and late are judged against the local day, so the pages are read again when the day changes, not only when the study does.
+        let day = localDate(new Date())
+        const dayTimer = setInterval(() => {
+          const now = localDate(new Date())
+          if (now === day) return
+          day = now
+          void schedule()
+        }, 60_000)
+        dayTimer.unref()
       }
     },
   }

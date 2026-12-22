@@ -40,8 +40,8 @@ export interface GraphNode {
   approach?: string
   /** Relations the inspector spells out, for example what a question needs and which products answer it. */
   facts?: { label: string; value: string }[]
-  /** The earliest unfinished stage of a hypothesis, as the CLI reports it (`questions`, `rule`, `data`, `products`, `verdict`, `report`, `done`), with its next skill and the reason. */
-  stage?: { key: string; skill: string; reason: string }
+  /** The earliest unfinished stage of a hypothesis, as the CLI reports it (`questions`, `rule`, `data`, `products`, `verdict`, `report`, `done`), with its next skill and the reason, and the assignee and due date the plan sets for it. */
+  stage?: { key: string; skill: string; reason: string; assignee?: string; due?: string }
   gaps: Gap[]
   tone: Tone
   /** For a hypothesis: how many questions, data and products lie downstream of it. Counted from the edges, nothing else. */
@@ -127,7 +127,9 @@ export function graphData(input: GraphInput): GraphData {
       column: "hypothesis",
       title: o.data.title,
       verdict: o.data.verdict?.status ?? "untested",
-      stage: stage ? { key: stage.stage, skill: stage.skill, reason: stage.reason } : undefined,
+      stage: stage
+        ? { key: stage.stage, skill: stage.skill, reason: stage.reason, ...(stage.assignee === undefined ? {} : { assignee: stage.assignee }), ...(stage.due === undefined ? {} : { due: stage.due }) }
+        : undefined,
       gaps: gapsOf(o.id),
       href: input.href("hypothesis", o.id),
     })

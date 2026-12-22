@@ -10,7 +10,7 @@ import { splitText } from "./text.ts"
 
 export { splitText }
 
-import type { Issue, Kind, Obj, SectionData, StudyInfo, StudyModel, StudyState } from "./types.ts"
+import type { Issue, Kind, Obj, Schedule, SectionData, StudyInfo, StudyModel, StudyState } from "./types.ts"
 
 // Reads a Paperflow study through the Paperflow CLI (`--json`) and a few plain files. The viewer never interprets a verdict or computes a number: it shows what the study records.
 
@@ -40,11 +40,12 @@ export async function loadStudy(options: LoadOptions): Promise<StudyState> {
     return { state: "error", message: `STUDY.yaml cannot be read: ${(error as Error).message}` }
   }
 
-  const [validate, status, verify, list] = await Promise.all([
+  const [validate, status, verify, list, schedule] = await Promise.all([
     json<{ issues: Issue[] }>(opts, ["validate", "--no-registry"]),
     json<{ stale: { id: string; reason: string }[]; stages: StudyModel["stages"] }>(opts, ["status"]),
     json<StudyModel["verify"]>(opts, ["verify"]),
     json<{ objects: { id: string; kind: Kind; file: string }[] }>(opts, ["ls"]),
+    json<Schedule>(opts, ["schedule"]),
   ])
   if (!list.value) return { state: "error", message: failure(list.result, "ls"), issues: validate.value?.issues }
 
@@ -66,6 +67,9 @@ export async function loadStudy(options: LoadOptions): Promise<StudyState> {
     paperProblems: [],
   }
   if (!validate.value) model.issues.push({ code: "VIEWER", severity: "error", message: failure(validate.result, "validate") })
+  // The schedule and the team. A CLI without the `schedule` command (or one that fails) leaves them out: the study still shows, and the pages say why.
+  if (Array.isArray(schedule.value?.rows)) model.schedule = schedule.value
+  else model.scheduleProblem = schedule.value ? "`paperflow schedule` printed no schedule." : failure(schedule.result, "schedule")
 
   // The report text: every `{text: "text.md#r-1"}` block names a file under presentation/ and a heading in it.
   try {

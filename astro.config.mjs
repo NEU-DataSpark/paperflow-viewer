@@ -18,6 +18,8 @@ export default defineConfig({
       sidebar: [
         { label: "Map", slug: "index" },
         { label: "Overview", slug: "overview" },
+        { label: "Team", slug: "team" },
+        { label: "Schedule", slug: "schedule" },
         { label: "Sources", collapsed: true, items: [{ autogenerate: { directory: "sources" } }] },
         { label: "Hypotheses", collapsed: true, items: [{ autogenerate: { directory: "hypotheses" } }] },
         { label: "Questions", collapsed: true, items: [{ autogenerate: { directory: "questions" } }] },

@@ -8,7 +8,7 @@ import { buildPages, SECTIONS } from "../src/study/pages.ts"
 import { fixture } from "./helpers.mjs"
 
 // Starlight refuses a sidebar entry that has no page, so these slugs must exist in every state.
-const FIXED = ["index", "overview", "verdicts", "report", "papers/index", ...SECTIONS.map((s) => `${s.dir}/index`)]
+const FIXED = ["index", "overview", "team", "schedule", "verdicts", "report", "papers/index", ...SECTIONS.map((s) => `${s.dir}/index`)]
 
 await test("every state has the pages the sidebar links to", async () => {
   for (const state of [{ state: "empty", message: "none" }, { state: "error", message: "broken" }, await loadStudy(fixture())]) {
@@ -190,5 +190,84 @@ await test("a paper that cannot be read is listed on the index with the reason",
 
 await test("text from a paper cannot inject markup", async () => {
   const pages = await buildPages(await loadStudy(fixture({ hostile: true, paper: true })))
+  for (const page of pages) assert.doesNotMatch(page.body, /<script>/, page.id)
+})
+
+// The schedule is read at the day given to buildPages, so these tests pin it: H-001's products are due 2026-12-20 and its rule was finished late.
+const pinned = async (state, day = "2026-12-21", base = "/") => buildPages(state, base, day)
+const pageOf = (pages, id) => pages.find((p) => p.id === id)
+
+await test("the schedule has the stages of each hypothesis with their timing, and a timeline of them", async () => {
+  const schedule = pageOf(await pinned(await loadStudy(fixture())), "schedule").body
+  assert.match(schedule, /<svg class="pf-timeline"/)
+  assert.match(schedule, /## <a class="pf-ent" data-kind="hypothesis" data-id="H-001" href="\/hypotheses\/h-001\/">H-001<\/a> Addition is associative/)
+  assert.match(schedule, /<span class="pf-badge pf-late">late<\/span>/, "the rule was finished after its due date")
+  assert.match(schedule, /<span class="pf-badge pf-on-time">on time<\/span>/, "the data was finished by its due date")
+  assert.match(schedule, /<span class="pf-badge pf-overdue">overdue<\/span>/, "the products are not finished and their due date has passed")
+  assert.match(schedule, /\| Products \| alice \| 2026-12-16 \| 2026-12-20 \| 2026-12-17 \|/)
+})
+
+await test("a stage is overdue only after its due date has passed, on the day the page is read", async () => {
+  const state = await loadStudy(fixture())
+  const onTheDue = pageOf(await pinned(state, "2026-12-20"), "schedule").body
+  assert.doesNotMatch(onTheDue, /pf-overdue/, "on the due date it is not overdue yet")
+  assert.match(onTheDue, /pf-late/, "the late stage is late on any day")
+})
+
+await test("the team lists each member with the period, the stages assigned and the stages finished, linked to the hypotheses", async () => {
+  const team = pageOf(await pinned(await loadStudy(fixture())), "team").body
+  assert.match(team, /demo team/)
+  assert.match(team, /`alice` \| Alice Example \| driver \| 2026-09-01 to now \|/)
+  assert.match(team, /`bob` \| - \| reviewer \| 2026-09-01 to 2027-01-31 \|/)
+  assert.match(
+    team,
+    /<a class="pf-ent" data-kind="hypothesis" data-id="H-001" href="\/hypotheses\/h-001\/">H-001<\/a> Rule, 2026-12-01 to 2026-12-10 <span class="pf-badge pf-finished">finished<\/span> <span class="pf-badge pf-late">late<\/span>/,
+  )
+  assert.match(team, /Rule on 2026-12-12/, "alice finished the rule on the day it was finished")
+  assert.doesNotMatch(team, /llm/, "the reserved actors are not members")
+})
+
+await test("a study without a team says so on the team page, and its schedule still shows", async () => {
+  const state = await loadStudy(fixture({ noTeam: true }))
+  const pages = await pinned(state)
+  assert.match(pageOf(pages, "team").body, /No team is recorded/)
+  assert.match(pageOf(pages, "schedule").body, /<svg class="pf-timeline"/)
+})
+
+await test("a team file that cannot be read is not shown as no team", async () => {
+  const state = await loadStudy(fixture({ brokenTeam: true }))
+  const body = pageOf(await pinned(state), "team").body
+  assert.match(body, /The team file cannot be read/)
+  assert.doesNotMatch(body, /No team is recorded/)
+})
+
+await test("an older CLI without the schedule command is a state of the two pages, and the rest of the site still builds", async () => {
+  const state = await loadStudy(fixture({ legacy: true }))
+  assert.equal(state.state, "ok")
+  const pages = await pinned(state)
+  for (const id of ["team", "schedule"]) assert.match(pageOf(pages, id).body, /cannot be shown.*schedule/s, id)
+  assert.match(pageOf(pages, "overview").body, /Where each hypothesis stands/)
+  assert.doesNotMatch(pageOf(pages, "schedule").body, /<svg/)
+})
+
+await test("the current stage of a hypothesis shows its assignee and due date, and the overdue mark, on the overview, the hypothesis and the map", async () => {
+  const pages = await pinned(await loadStudy(fixture()), "2026-12-21")
+  assert.match(pageOf(pages, "overview").body, /\| alice \| 2026-12-20 <span class="pf-badge pf-overdue">overdue<\/span> \|/)
+  assert.match(pageOf(pages, "hypotheses/h-001").body, /assigned to alice · due 2026-12-20 <span class="pf-badge pf-overdue">overdue<\/span>/)
+  assert.match(pageOf(pages, "index").body, /assigned to alice, due 2026-12-20, overdue/)
+  const earlier = await pinned(await loadStudy(fixture()), "2026-12-19")
+  assert.doesNotMatch(pageOf(earlier, "hypotheses/h-001").body, /pf-overdue/)
+})
+
+await test("who drafted, collected, built and wrote a record is shown beside it", async () => {
+  const pages = await pinned(await loadStudy(fixture()))
+  assert.match(pageOf(pages, "questions/q-001").body, /drafted by llm-draft on 2026-12-01/)
+  assert.match(pageOf(pages, "data/d-001").body, /\| Collected \| 2026-12-02 by alice \|/)
+  assert.match(pageOf(pages, "products/p-001").body, /built 2026-12-03 by alice/)
+  assert.match(pageOf(pages, "report").body, /<p class="pf-aside">Written by bob on 2026-12-04\.<\/p>/)
+})
+
+await test("the schedule text cannot inject markup", async () => {
+  const pages = await pinned(await loadStudy(fixture({ hostile: true })))
   for (const page of pages) assert.doesNotMatch(page.body, /<script>/, page.id)
 })

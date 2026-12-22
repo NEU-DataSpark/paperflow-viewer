@@ -42,6 +42,7 @@ export interface HypothesisData {
   statement?: string
   prediction?: string
   drafted_by?: string
+  drafted_at?: string
   lifecycle?: string
   registered_at?: string
   basis?: Basis[]
@@ -69,6 +70,7 @@ export interface QuestionData {
   hypothesis?: string
   approach?: string
   drafted_by?: string
+  drafted_at?: string
   status?: string
   superseded_by?: string
   data_needs?: string[]
@@ -105,6 +107,7 @@ export interface DatasetData {
   method?: { protocol?: string; cites?: { source: string; role?: string }[]; collect?: string; params?: Record<string, unknown> }
   runs?: string
   collected_at?: string
+  collected_by?: string
   raw?: { storage?: string; readonly?: boolean; uri?: string }
   manifest?: string
   tables?: { name: string; file: string; key?: string[]; columns?: Column[] }[]
@@ -131,6 +134,7 @@ export interface ProductEnvelope {
   inputs?: { ref: string; sha256?: string }[]
   rules?: { name: string; version?: number }[]
   code?: { path?: string; commit?: string }
+  built_by?: string
   params?: Record<string, unknown>
   outputs?: { role: string; path: string; sha256?: string }[]
   key?: string[]
@@ -154,6 +158,8 @@ export interface SectionData {
   answers?: string[]
   uses?: string[]
   blocks?: { product?: string; as?: string; text?: string; collapsed?: boolean }[]
+  written_by?: string
+  written_at?: string
 }
 
 export interface StageEntry {
@@ -162,6 +168,49 @@ export interface StageEntry {
   stage: string
   skill: string
   reason: string
+  /** The planned assignee and due date of the current stage, when the plan sets them (`paperflow status`). */
+  assignee?: string
+  due?: string
+}
+
+export interface TeamMember {
+  id: string
+  name?: string
+  role?: string
+  /** YYYY-MM-DD. */
+  from: string
+  /** YYYY-MM-DD. Absent while the member is still in the team. */
+  to?: string
+}
+
+/** The team of the study (`TEAM.yaml`, in the study or a shared file named by `STUDY.yaml`). */
+export interface Team {
+  file: string
+  name?: string
+  members: TeamMember[]
+}
+
+/** One stage of one hypothesis in the schedule: the planned period, the recorded work and who finished the stage. Dates are YYYY-MM-DD. */
+export interface ScheduleRow {
+  hypothesis: string
+  title: string
+  stage: string
+  state: "finished" | "current" | "waiting"
+  assignee?: string
+  start?: string
+  due?: string
+  started?: string
+  note?: string
+  finishedBy: string[]
+  finishedAt?: string
+}
+
+/** `paperflow schedule --json`: one row per stage per active hypothesis. `team` is null when the study has no team, or when its team file cannot be read (`teamError` says so). */
+export interface Schedule {
+  study: string
+  team: Team | null
+  teamError?: string
+  rows: ScheduleRow[]
 }
 
 export interface StudyInfo {
@@ -251,6 +300,9 @@ export interface StudyModel {
   report: { title?: string; text: Map<string, string> }
   papers: PaperModel[]
   paperProblems: PaperProblem[]
+  /** The schedule and team, when the CLI has the `schedule` command. Absent with an older CLI, or when it failed (`scheduleProblem` says why). */
+  schedule?: Schedule
+  scheduleProblem?: string
 }
 
 export type StudyState = { state: "ok"; model: StudyModel } | { state: "empty"; message: string } | { state: "error"; message: string; issues?: Issue[] }

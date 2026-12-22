@@ -11,7 +11,9 @@ The home page is the map. The left menu has one first-level entry per stage of t
 | Menu | What it shows |
 | --- | --- |
 | Map (home) | The whole study as a graph you can drag: where each hypothesis stands, the questions it is split into, what is missing, how the parts depend on each other. Click a node to open its page in a new tab |
-| Overview | Title and purpose, validation and hash status, the stage of each hypothesis, recorded verdicts, issues |
+| Overview | Title and purpose, validation and hash status, the stage of each hypothesis with its assignee and due date, recorded verdicts, issues |
+| Team | The members of the team (from `TEAM.yaml`): the period each was in it, the stages assigned to them and the stages they finished, linked to their hypotheses |
+| Schedule | Per hypothesis, the six stages with the planned start and due date, the assignee, when it started and was finished and by whom, and a badge `overdue`, `late` or `on time`; above them a timeline of the planned and recorded work with a line for today. See [Team and schedule](#team-and-schedule) |
 | Sources | One page per source: type, verification, stored copy, the hypotheses it is the basis of |
 | Hypotheses | One page per hypothesis: statement, prediction, verdict, its questions, decision rule with each test (and the question it answers) drawn against the data now in its product, basis with quotes, links, changes |
 | Questions | A table of every question (what it asks, its approach, the data it needs, the products that answer it) and one page per question |
@@ -22,7 +24,14 @@ The home page is the map. The left menu has one first-level entry per stage of t
 | Report | The report sections, with numbers read from the product cells and a table that lists each of them |
 | Papers | One group per paper that draws on the study: an overview (claim, studies, sections, scope, issues, snapshots), one page per section, the review comments and the materials. See [Papers](#papers) |
 
-The study is read with the Paperflow CLI (`ls`, `get`, `status`, `validate`, `verify`, all with `--json`) and a few plain files (`STUDY.yaml`, the report text, product tables). The viewer never writes to the study.
+The study is read with the Paperflow CLI (`ls`, `get`, `status`, `validate`, `verify`, `schedule`, all with `--json`) and a few plain files (`STUDY.yaml`, the report text, product tables). The viewer never writes to the study.
+
+## Team and schedule
+
+The team is read from `TEAM.yaml` in the study, or from the shared file that `STUDY.yaml` names with `team:`; the plan of the stages (who does each stage, and the planned and started dates) is `PLAN.yaml`. Both are read through `paperflow schedule --json`. An older Paperflow CLI without that command leaves the two pages with a note, and the rest of the site shows as before.
+
+- **Overdue and late are judged here, not by the CLI.** The CLI's output does not depend on the day it runs, so the viewer compares the dates with today's local date when it renders: a stage is `overdue` when it is not finished and its due date is before today, `late` when it was finished after its due date, and `on time` when it was finished by it. A stage without a due date has no badge. While the site is served (`serve` mode), the pages are read again when the day changes, so a badge appears at midnight without a change to the study; a `build` snapshot is as of the day it was built.
+- **The timeline.** One row per stage that has a person or a date: a bar for the planned period, a bar for the recorded work (open work runs to today), a mark where the stage was finished (green on time, orange late), and a dashed line for today. It is drawn by `src/derive/schedule.ts` in plain SVG, from the same records and the same day, so the same study always gives the same drawing.
 
 ## Papers
 
@@ -38,6 +47,7 @@ A paper is a document that draws on one or more studies (`paperflow paper ...`).
 The study keeps only records: sources, hypotheses, questions, data, products, the report. Everything below is drawn by the viewer from those records and kept in the site, never in the study.
 
 - **The map.** Sources, hypotheses (coloured by recorded verdict), questions, data, products and report sections as one graph on a canvas, with the papers that draw on the study in a framed block of their own on the right. A hypothesis leads to its questions, a question to the data it needs, data to the data derived from it and to the products built from it; a dashed line joins a question to each product that answers it, so a product that answers several questions visibly joins them. Drag a node to move it, drag the background to pan, scroll to zoom. Hover or focus a node to light up everything it depends on and everything that depends on it and to see where it stands. Click it, or press Enter, to open its page in a new tab; Shift-click or Space pins it, so the cards it comes from and feeds into stay in the panel as buttons. The cards show more as you zoom in (name and gap mark when the whole study is in view, the facts at the usual size, one more line up close), and a hypothesis counts its questions, data and products. Press F to find: the search reads ids, titles, verdicts, next skills and gaps, lists the matches with the reason each one matched, and fades what does not match; the filters (has gaps, stale, in progress) narrow it, and Enter brings all matches into view. The arrow keys walk from a focused card along its lines (right to what reads it, left to what it reads, up and down in the column). A minimap in the corner shows the whole study and the part in view. Each hypothesis shows a stage track (questions, rule, data, products, verdict, report, done) with its next skill, as `paperflow status` reports them; any object with a validation issue, a stale or unfinished product or a hash mismatch carries a gap label. The panel beside the map lists the same by stage. Moved nodes are remembered in this browser only (local storage, per study), and "Reset layout" glides them back; the study is never written to.
+- **The schedule.** The timeline of the planned and recorded work of each stage, and the badges that compare its dates with today (see [Team and schedule](#team-and-schedule)).
 - **Numbers and citations in the report.** Hover or focus a number to see the recorded value, its row and column, its product and status, and the `paperflow trace` command. A citation shows what the study records about the source.
 - **Decision rules.** Each test of a frozen rule is drawn as a number line with the observed value and the threshold. Each test is read alone; the viewer does not combine tests into a verdict, and the verdict shown is the recorded one.
 - **Products.** A table product gets a bar chart for each measure column and a table that sorts by column. The page carries the data file, and the browser hashes it and compares with the recorded `sha256` (it needs https or localhost).
@@ -51,7 +61,7 @@ The image is published to GitHub Container Registry as `ghcr.io/neu-dataspark/pa
 docker run --rm -p 8080:8080 -v /path/to/study:/study:ro ghcr.io/neu-dataspark/paperflow-viewer:edge
 ```
 
-With the Paperflow CLI installed, `paperflow viewer [study-dir]` does the same in a throwaway Docker or Podman container: it pulls the image when it is missing, refreshes it when the last pull is more than a day old, and deletes the container (not the image) when you stop it. `paperflow viewer update`, `remove` and `status` manage the image.
+With the Paperflow CLI installed, `paperflow viewer [study-dir]` does the same in a throwaway Docker or Podman container: it pulls the image when it is missing, refreshes it when the last pull is more than a day old, and deletes the container (not the image) when you stop it. `paperflow viewer update`, `remove` and `status` manage the image. When the study names a shared team file (`team:` in `STUDY.yaml`), `paperflow viewer` also mounts that file read-only, at the path the CLI resolves from `/study` (for example `/team/TEAM.yaml`), so the Team and Schedule pages can read it. A plain `docker run` must mount it the same way, for example `-v /path/to/team:/team:ro`.
 
 To build the image yourself:
 

@@ -16,7 +16,9 @@
 .pf-ok,
 .pf-hashes-ok,
 .pf-none-stale,
-.pf-registered {
+.pf-registered,
+.pf-on-time,
+.pf-finished {
   background: #e8f5e9;
   border-color: #2e7d32;
 }
@@ -24,7 +26,8 @@
 .pf-invalid,
 .pf-error,
 .pf-hash-mismatch,
-.pf-failed {
+.pf-failed,
+.pf-overdue {
   background: #ffebee;
   border-color: #c62828;
 }
@@ -36,7 +39,8 @@
 .pf-not-supported,
 .pf-stale,
 .pf-warning,
-.pf-partial {
+.pf-partial,
+.pf-late {
   background: #fff3e0;
   border-color: #ef6c00;
 }
@@ -1232,4 +1236,75 @@
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* The schedule: the timeline of the planned and recorded work (src/derive/schedule.ts). Classes only; the colours are the tokens of the theme. */
+.pf-timeline-wrap {
+  margin: 0.75rem 0;
+  overflow-x: auto;
+}
+.pf-timeline {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.pf-timeline .pf-tl-band {
+  fill: var(--sl-color-gray-6);
+}
+.pf-timeline .pf-tl-grid {
+  stroke: var(--sl-color-gray-5);
+  stroke-width: 1;
+}
+.pf-timeline .pf-tl-label,
+.pf-timeline .pf-tl-tick,
+.pf-timeline .pf-tl-legend,
+.pf-timeline .pf-tl-today-label {
+  fill: var(--sl-color-gray-2);
+  font-size: 11px;
+}
+.pf-timeline .pf-tl-label {
+  fill: var(--sl-color-text);
+  font-size: 12px;
+}
+.pf-timeline .pf-tl-label.pf-tl-overdue {
+  fill: #c62828;
+  font-weight: 600;
+}
+.pf-timeline .pf-tl-today-label {
+  fill: var(--sl-color-text);
+  font-weight: 600;
+}
+.pf-timeline .pf-tl-plan {
+  fill: color-mix(in srgb, var(--sl-color-accent) 30%, transparent);
+}
+.pf-timeline .pf-tl-plan.pf-tl-overdue {
+  fill: color-mix(in srgb, #c62828 35%, transparent);
+  stroke: #c62828;
+  stroke-width: 1.5;
+}
+.pf-timeline .pf-tl-work {
+  fill: var(--sl-color-accent);
+}
+.pf-timeline .pf-tl-work.pf-tl-open {
+  fill: none;
+  stroke: var(--sl-color-accent);
+  stroke-dasharray: 3 2;
+}
+.pf-timeline .pf-tl-due {
+  stroke: var(--sl-color-text);
+  stroke-width: 1.5;
+}
+.pf-timeline .pf-tl-done {
+  fill: var(--sl-color-text);
+}
+.pf-timeline .pf-tl-done.pf-tl-ontime {
+  fill: #2e7d32;
+}
+.pf-timeline .pf-tl-done.pf-tl-late {
+  fill: #ef6c00;
+}
+.pf-timeline .pf-tl-today {
+  stroke: var(--sl-color-text);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
 }
