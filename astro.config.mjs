@@ -12,8 +12,14 @@ export default defineConfig({
     starlight({
       title: "Paperflow Viewer",
       description: "Read a Paperflow study: sources, hypotheses, questions, data, rules, products, verdicts and the report, and the papers that draw on it.",
-      customCss: ["./src/styles/viewer.css", "./src/styles/blocks.css"],
-      head: ["viewer", "map", "blocks"].map((name) => ({ tag: "script", attrs: { src: `${(process.env.SITE_BASE ?? "/").replace(/\/$/, "")}/${name}.js`, defer: true } })),
+      customCss: ["./src/styles/viewer.css", "./src/styles/blocks.css", "./src/styles/docs.css"],
+      // The title sets the ID of a record apart; the theme switch is three buttons with a reveal (src/components).
+      components: { PageTitle: "./src/components/PageTitle.astro", ThemeSelect: "./src/components/ThemeSelect.astro" },
+      // Deferred scripts run in this order, so Chart.js (src/pages/vendor/chart.umd.js.ts) is defined before public/charts.js draws.
+      head: ["viewer", "map", "blocks", "vendor/chart.umd", "charts"].map((name) => ({
+        tag: "script",
+        attrs: { src: `${(process.env.SITE_BASE ?? "/").replace(/\/$/, "")}/${name}.js`, defer: true },
+      })),
       pagination: false,
       sidebar: [
         { label: "Map", slug: "index" },
