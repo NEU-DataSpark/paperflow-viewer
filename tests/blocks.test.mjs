@@ -47,6 +47,18 @@ test("renderBlocks keeps a heading with nothing under it together with the secti
   assert.match(out, /data-sec="method"[^>]*>\n\n## Method\n\n## Protocol/)
 })
 
+test("renderBlocks gives a section the anchor its heading names and takes it out of the heading", () => {
+  const out = renderBlocks("## R-1 Accuracy at 2.0x {#r-1}\n\nText.\n\n## Numbers\n\nMore.\n")
+  assert.match(out, /<div class="pf-sec" id="r-1" data-sec="r-1-accuracy-at-2-0x" [^>]*>\n\n## R-1 Accuracy at 2\.0x\n\nText\./)
+  assert.doesNotMatch(out, /\{#/)
+  assert.match(out, /<div class="pf-sec" data-sec="numbers"/)
+})
+
+test("renderBlocks keeps the anchor of an empty heading merged into the section below", () => {
+  const out = renderBlocks("## R-1 Lead {#r-1}\n\n## R-2 Body {#r-2}\n\nText.\n")
+  assert.match(out, /<div class="pf-sec" id="r-1" data-sec="r-1-lead"[^>]*>\n\n## R-1 Lead\n\n## R-2 Body\n\nText\./)
+})
+
 test("renderBlocks leaves a page without sections as it is", () => {
   assert.equal(renderBlocks("Only text.\n"), "Only text.\n")
 })

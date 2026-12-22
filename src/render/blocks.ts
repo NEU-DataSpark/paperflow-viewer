@@ -2,6 +2,7 @@
 // It only arranges what the page already says: it reads no study and computes nothing. `public/blocks.js` makes the blocks interactive.
 //
 //   - Every `##` section is wrapped in `div.pf-sec` (Sätteri drops a raw `section`), with a width hint, so a wide screen can set short sections side by side.
+//   - A heading that ends in `{#id}` gives its wrapper that `id`, so a link can name the section (`report/#r-1`) while the heading keeps its full title.
 //   - Entities (`a.pf-ent`) and grids (`.pf-grid`) are written by `pages.ts` where the page is built; this file only sizes the sections around them.
 //
 // Pure string functions with no dependencies, so they run in the content loader and in the tests. (Astro 7 renders Markdown with Sätteri, which has no rehype plugins.)
@@ -16,6 +17,9 @@ export const slugOf = (text: string): string =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
+
+/** A heading that ends in `{#r-1}`: the text before it and the anchor. */
+const ANCHOR = /\s*\{#([A-Za-z0-9_-]+)\}\s*$/
 
 /** What a section needs from the page: room for a drawing or code, or room for a table, or only a column of text. */
 export function weightOf(markdown: string): Weight {
@@ -75,9 +79,20 @@ export function renderBlocks(body: string): string {
   })
   const weights = groups.map((g) => weightOf(g.slice(g.indexOf("\n") + 1)))
   const widths = spans(weights)
-  const made = groups.map((g, i) => {
+  const made = groups.map((group, i) => {
+    // The anchors leave the headings (the first one names the section); a heading merged in from above keeps the section it opens.
+    let id: string | undefined
+    const g = group
+      .split("\n")
+      .map((line) => {
+        const anchor = /^## \S/.test(line) ? ANCHOR.exec(line) : null
+        if (!anchor) return line
+        id ??= anchor[1]
+        return line.slice(0, anchor.index)
+      })
+      .join("\n")
     const heading = g.slice(3, g.indexOf("\n") === -1 ? undefined : g.indexOf("\n"))
-    return `<div class="pf-sec" data-sec="${slugOf(heading)}" data-span="${widths[i]}" data-weight="${weights[i]}">\n\n${g}\n\n</div>`
+    return `<div class="pf-sec"${id ? ` id="${id}"` : ""} data-sec="${slugOf(heading)}" data-span="${widths[i]}" data-weight="${weights[i]}">\n\n${g}\n\n</div>`
   })
   return [lines.slice(0, starts[0]).join("\n").trimEnd(), ...made].filter((part) => part !== "").join("\n\n") + "\n"
 }

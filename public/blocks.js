@@ -1,7 +1,8 @@
 // Interaction for the blocks of a study page (see src/render/blocks.ts). No dependencies. It only changes how the recorded data is shown:
 // it never changes a value, never writes to the study and keeps no state outside the page.
 //
-//   - Entities (`a.pf-ent`): a peek card with an excerpt of the page they link to, and the same ID lit up wherever else it appears on this page.
+//   - Entities (`a.pf-ent`): a peek card with an excerpt of the page they link to (of the section, when the link names one), and the same ID lit up
+//     wherever else it appears on this page.
 //   - Grids (`.pf-grid`): a filter, a row count and a detail view of a row. Enter or a click opens the row, Escape closes it. A long table shows its
 //     first rows and a button for the rest; the filter always searches every row. Columns of long text get room, columns of short values do not wrap.
 
@@ -28,23 +29,50 @@ function peekCard() {
 
 const clip = (text, length) => (text.length > length ? `${text.slice(0, length - 1).trimEnd()}…` : text)
 
-/** What the linked page says about itself: its title, the badges of its status line and verdict, and its first paragraph. Copied as it is. */
-async function excerptOf(href) {
-  const url = new URL(href, location.href)
-  url.hash = ""
+const pages = new Map()
+
+/** The parsed page at a path, fetched once. */
+function pageAt(url) {
   const key = url.pathname
-  if (!excerpts.has(key)) {
-    excerpts.set(
+  if (!pages.has(key)) {
+    pages.set(
       key,
       fetch(url)
         .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
-        .then((html) => {
-          const doc = new DOMParser().parseFromString(html, "text/html")
-          const body = doc.querySelector(".sl-markdown-content")
-          const lede = [...(body?.querySelectorAll(":scope > p") ?? [])].find((p) => !p.classList.contains("pf-status") && p.textContent.trim() !== "")
-          const badges = [...(body?.querySelectorAll(".pf-status .pf-badge, .pf-head-top .pf-badge, [data-sec='verdict'] .pf-badge") ?? [])].slice(0, 4).map((b) => b.textContent.trim())
-          return { title: doc.querySelector("h1")?.textContent.replace(/\s+/g, " ").trim() ?? key, badges: [...new Set(badges)], lede: clip(lede?.textContent.trim() ?? "", 220), path: key }
-        }),
+        .then((html) => new DOMParser().parseFromString(html, "text/html")),
+    )
+    pages.get(key).catch(() => pages.delete(key))
+  }
+  return pages.get(key)
+}
+
+const flat = (node) => node?.textContent.replace(/\s+/g, " ").trim() ?? ""
+
+/**
+ * What the linked page says about itself: its title, the badges of its status line and verdict, and its first paragraph. Copied as it is.
+ * A link to a section of a page (`report/#r-1`) reads that section instead: its heading, its badges and its first paragraph that is not an aside.
+ */
+async function excerptOf(href) {
+  const url = new URL(href, location.href)
+  const id = decodeURIComponent(url.hash.slice(1))
+  const key = url.pathname + (id ? `#${id}` : "")
+  url.hash = ""
+  if (!excerpts.has(key)) {
+    excerpts.set(
+      key,
+      pageAt(url).then((doc) => {
+        const body = doc.querySelector(".sl-markdown-content")
+        const target = id ? doc.getElementById(id) : null
+        const section = target ? (target.closest(".pf-sec") ?? target) : null
+        if (section) {
+          const lede = [...section.querySelectorAll(":scope > p")].find((p) => !p.classList.contains("pf-aside") && flat(p) !== "")
+          const badges = [...section.querySelectorAll(".pf-badge")].slice(0, 4).map(flat)
+          return { title: flat(section.querySelector("h2, h3")) || flat(doc.querySelector("h1")) || key, badges: [...new Set(badges)], lede: clip(flat(lede), 220), path: key }
+        }
+        const lede = [...(body?.querySelectorAll(":scope > p") ?? [])].find((p) => !p.classList.contains("pf-status") && p.textContent.trim() !== "")
+        const badges = [...(body?.querySelectorAll(".pf-status .pf-badge, .pf-head-top .pf-badge, [data-sec='verdict'] .pf-badge") ?? [])].slice(0, 4).map((b) => b.textContent.trim())
+        return { title: doc.querySelector("h1")?.textContent.replace(/\s+/g, " ").trim() ?? key, badges: [...new Set(badges)], lede: clip(lede?.textContent.trim() ?? "", 220), path: key }
+      }),
     )
     excerpts.get(key).catch(() => excerpts.delete(key))
   }

@@ -5,6 +5,7 @@ import { test } from "node:test"
 
 import { loadStudy } from "../src/study/load.ts"
 import { buildPages, SECTIONS } from "../src/study/pages.ts"
+import { renderBlocks } from "../src/render/blocks.ts"
 import { fixture } from "./helpers.mjs"
 
 // Starlight refuses a sidebar entry that has no page, so these slugs must exist in every state.
@@ -20,6 +21,14 @@ await test("every state has the pages the sidebar links to", async () => {
 await test("each object of the study gets a page in its section", async () => {
   const ids = (await buildPages(await loadStudy(fixture()))).map((p) => p.id)
   for (const id of ["sources/s-001", "hypotheses/h-001", "questions/q-001", "questions/q-002", "data/d-001", "data/d-002", "rules/equality", "products/p-001"]) assert.ok(ids.includes(id), id)
+})
+
+await test("every link to a report section lands on an element of the report with that ID", async () => {
+  const pages = await buildPages(await loadStudy(fixture()))
+  const report = renderBlocks(pages.find((p) => p.id === "report").body)
+  const targets = new Set(pages.flatMap((p) => [...p.body.matchAll(/href="\/report\/#([^"]+)"/g)].map((m) => m[1])))
+  assert.ok(targets.size > 0, "the fixture links to a report section")
+  for (const id of targets) assert.match(report, new RegExp(`<div class="pf-sec" id="${id}"`), id)
 })
 
 await test("the report reads its numbers from the product cells and shows them as the column declares", async () => {

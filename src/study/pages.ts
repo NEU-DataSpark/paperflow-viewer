@@ -1105,7 +1105,8 @@ async function reportPage(ctx: Context): Promise<Page> {
   const out: string[] = ["Every number is read from the cell of a product (hover it to see which). Every citation links to a source.", ""]
   if (sections.length === 0) out.push("_The report has no sections yet._", "")
   for (const s of sections) {
-    out.push(`## ${s.id} ${esc(s.data.title)}`, "")
+    // The anchor is the one every link to a section names (`report/#r-1`); without it the heading would take an ID made of its whole title.
+    out.push(`## ${s.id} ${esc(s.data.title)} {#${slug(s.id)}}`, "")
     if (s.data.written_by || s.data.written_at)
       out.push(`<p class="pf-aside">Written${s.data.written_by ? ` by ${esc(s.data.written_by)}` : ""}${s.data.written_at ? ` on ${esc(s.data.written_at)}` : ""}.</p>`, "")
     if (s.data.opening) out.push(`**${(await prose(ctx, s.data.opening)).trim()}**`, "")
