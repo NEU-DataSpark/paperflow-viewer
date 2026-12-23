@@ -169,8 +169,8 @@
   --pf-ink-c: 0.015;
   --pf-ink2-l: 0.83;
   --pf-ink2-c: 0.045;
-  --pf-hot: oklch(0.8 0.13 250);
-  --pf-seg-now: oklch(0.8 0.14 250);
+  --pf-hot: oklch(0.84 0.12 210);
+  --pf-seg-now: oklch(0.84 0.13 210);
   /* What a card is made of when the verdict does not tint it. */
   --c-bg: var(--sl-color-bg);
   --c-line: var(--sl-color-gray-3);
@@ -192,8 +192,8 @@
   --pf-ink-c: 0.03;
   --pf-ink2-l: 0.38;
   --pf-ink2-c: 0.05;
-  --pf-hot: oklch(0.5 0.19 255);
-  --pf-seg-now: oklch(0.5 0.19 255);
+  --pf-hot: oklch(0.52 0.11 222);
+  --pf-seg-now: oklch(0.52 0.11 222);
 }
 /* A verdict gives a card its hue; a gap or a stale mark takes over the border. */
 .pf-v-supported {

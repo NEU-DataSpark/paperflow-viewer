@@ -1,6 +1,7 @@
 /* The reading pages: tokens, the head of a record, the tests of a rule, caveats, the page title, the theme switch and the move from page to page.
    The map keeps its own styles (viewer.css); these follow the same ladder, so a verdict, a gap or a kind has the same colour on the map and on a page.
-   Colour still only says what the records say: a verdict fills, a gap takes the border, a kind is a dot or the chip of an ID, the accent is lineage blue. */
+   Colour still only says what the records say: a verdict fills, a gap takes the border, a kind is a dot or the chip of an ID, the accent is lineage cyan.
+   Signal cyan is the Paperflow brand accent (shared with the docs site); at hue 210 to 228 it stays at least 60 degrees from every verdict hue. */
 
 /* --- Tokens --------------------------------------------------------------------------------------------------------------------------------- */
 :root {
@@ -14,11 +15,11 @@
   --pf-ink-c: 0.015;
   --pf-ink2-l: 0.83;
   --pf-ink2-c: 0.045;
-  --pf-lineage: oklch(0.8 0.13 250);
-  /* The accent is the lineage blue of the map. */
-  --sl-color-accent-low: oklch(0.32 0.08 255);
-  --sl-color-accent: oklch(0.62 0.17 255);
-  --sl-color-accent-high: oklch(0.86 0.08 250);
+  --pf-lineage: oklch(0.84 0.12 210);
+  /* The accent is the lineage cyan of the map. */
+  --sl-color-accent-low: oklch(0.3 0.06 222);
+  --sl-color-accent: oklch(0.7 0.12 212);
+  --sl-color-accent-high: oklch(0.86 0.1 210);
   accent-color: var(--sl-color-accent);
   caret-color: var(--sl-color-accent-high);
   scrollbar-color: var(--sl-color-gray-4) transparent;
@@ -32,10 +33,10 @@
   --pf-ink-c: 0.03;
   --pf-ink2-l: 0.38;
   --pf-ink2-c: 0.05;
-  --pf-lineage: oklch(0.5 0.19 255);
-  --sl-color-accent-low: oklch(0.93 0.04 255);
-  --sl-color-accent: oklch(0.5 0.19 255);
-  --sl-color-accent-high: oklch(0.36 0.15 260);
+  --pf-lineage: oklch(0.52 0.11 222);
+  --sl-color-accent-low: oklch(0.94 0.04 210);
+  --sl-color-accent: oklch(0.5 0.11 222);
+  --sl-color-accent-high: oklch(0.35 0.08 228);
   caret-color: var(--sl-color-accent);
 }
 ::selection {

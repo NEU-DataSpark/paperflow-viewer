@@ -8,10 +8,11 @@ colors:
   canvas-light: "hsl(0, 0%, 100%)"
   panel-light: "hsl(224, 19%, 97%)"
   text-light: "hsl(224, 10%, 23%)"
-  accent-dark: "oklch(0.62 0.17 255)"
-  accent-light: "oklch(0.5 0.19 255)"
-  lineage-dark: "oklch(0.8 0.13 250)"
-  lineage-light: "oklch(0.5 0.19 255)"
+  accent-dark: "oklch(0.7 0.12 212)"
+  accent-light: "oklch(0.5 0.11 222)"
+  lineage-dark: "oklch(0.84 0.12 210)"
+  lineage-light: "oklch(0.52 0.11 222)"
+  brand-indigo: "oklch(0.24 0.08 282)"
   supported: "oklch(0.74 0.14 150)"
   refuted: "oklch(0.74 0.14 25)"
   mixed: "oklch(0.74 0.14 310)"
@@ -103,7 +104,8 @@ The system is Starlight's own neutral palette and system font, with one added la
 A neutral blue-gray ground from Starlight, with a verdict palette that shares one lightness ladder so every hue reads alike.
 
 ### Primary
-- **Lineage Blue** (`oklch(0.8 0.13 250)` dark, `oklch(0.5 0.19 255)` light): the ring of a matched or pinned card, the lit lineage lines, the current stage segment, the viewport box on the minimap. Starlight's accent is set to the same blue (`src/styles/docs.css`: low, accent and high are `oklch(0.32 0.08 255)`, `oklch(0.62 0.17 255)`, `oklch(0.86 0.08 250)` dark and `oklch(0.93 0.04 255)`, `oklch(0.5 0.19 255)`, `oklch(0.36 0.15 260)` light), so links, focus rings, pressed chips and the current page in the sidebar are one color with the lineage.
+- **Lineage Cyan** (`oklch(0.84 0.12 210)` dark, `oklch(0.52 0.11 222)` light): the ring of a matched or pinned card, the lit lineage lines, the current stage segment, the viewport box on the minimap. Starlight's accent is set to the same cyan (`src/styles/docs.css`: low, accent and high are `oklch(0.3 0.06 222)`, `oklch(0.7 0.12 212)`, `oklch(0.86 0.1 210)` dark and `oklch(0.94 0.04 210)`, `oklch(0.5 0.11 222)`, `oklch(0.35 0.08 228)` light), so links, focus rings, pressed chips and the current page in the sidebar are one color with the lineage. The lineage line is 11.4:1 on the dark canvas and 5.2:1 on the light one.
+- **Brand pair.** Signal cyan is the Paperflow brand accent, chosen by the owner on 2026-12-22 together with night indigo (`oklch(0.24 0.08 282)`, the ground of the icon `public/favicon.svg`); the docs site uses the same pair. The cyan sits at hue 210 to 228, at least 60 degrees from every verdict hue (150, 25, 310, 55, 95) and from the amber of a gap, so a ring or a lit line is never read as a verdict. Night indigo appears only in the icon; the Viewer's ground stays Starlight's neutral so the verdict tints read as measured.
 
 ### Verdict hues
 One hue per recorded verdict, applied through the same four steps (card tint, line, ink, muted ink):
@@ -161,28 +163,28 @@ Cards 10px, floating panels 12px, controls 8px, chips and gap pills fully round.
 ## Components
 
 ### Cards
-A white-in-light, panel-in-dark rectangle; a hypothesis card is tinted by verdict and carries a solid verdict chip, a seven-segment stage track (done solid, current in lineage blue, ahead outlined), the stage, the next skill and the counts of questions, data and products below it. Other cards carry id, title, a one-line info and a gap pill. States: hover and focus thicken the border, pinned and matched are ringed in lineage blue, non-matches fade to 0.16, outside the lit lineage 0.18.
+A white-in-light, panel-in-dark rectangle; a hypothesis card is tinted by verdict and carries a solid verdict chip, a seven-segment stage track (done solid, current in lineage cyan, ahead outlined), the stage, the next skill and the counts of questions, data and products below it. Other cards carry id, title, a one-line info and a gap pill. States: hover and focus thicken the border, pinned and matched are ringed in lineage cyan, non-matches fade to 0.16, outside the lit lineage 0.18.
 
 ### The paper block
-A paper is a document that draws on the study, so it is not a seventh column of the lineage. It stands in a frame (dashed border, a `PAPER` label in the style of a column label) to the right of the report, set apart by a gap twice the width of a column gap. Its cards are drawn like a document: square corners (6px), a bar of the lineage blue on the left, no verdict, no stage track; the card of the paper is 232 x 118 and each section is 232 x 58, stacked tight and in reading order. Lines from a section to the objects it takes, answers and uses are dotted and visible only while a card on either end is lit.
+A paper is a document that draws on the study, so it is not a seventh column of the lineage. It stands in a frame (dashed border, a `PAPER` label in the style of a column label) to the right of the report, set apart by a gap twice the width of a column gap. Its cards are drawn like a document: square corners (6px), a bar of the lineage cyan on the left, no verdict, no stage track; the card of the paper is 232 x 118 and each section is 232 x 58, stacked tight and in reading order. Lines from a section to the objects it takes, answers and uses are dotted and visible only while a card on either end is lit.
 
 ### Find
-A 2.25rem box with a magnifier icon, the `F` key hint, a live count and a clear button; below it filter chips (has gaps, stale, in progress; pressed uses the accent). The results list shows id, title and kind, and a second line with the reason when the id or title does not show it; matched words are underlined in lineage blue. Keyboard: ArrowUp/Down to move, Enter to pick, Escape to close, then clear.
+A 2.25rem box with a magnifier icon, the `F` key hint, a live count and a clear button; below it filter chips (has gaps, stale, in progress; pressed uses the accent). The results list shows id, title and kind, and a second line with the reason when the id or title does not show it; matched words are underlined in lineage cyan. Keyboard: ArrowUp/Down to move, Enter to pick, Escape to close, then clear.
 
 ### Lineage lines
-Gray by default; for the focused card, the lines of what it reads from and what reads it turn lineage blue and run in the direction of the data. Dashed lines join a question to the product that answers it.
+Gray by default; for the focused card, the lines of what it reads from and what reads it turn lineage cyan and run in the direction of the data. Dashed lines join a question to the product that answers it.
 
 ### Inspector
 Kind and id, title, verdict and stage badges, downstream counts, next skill and reason, gaps, and buttons to the cards it comes from and feeds into. Changing the card fades the panel in over 220ms.
 
 ### Minimap
-A 12px-radius panel with one rectangle per card, in verdict or gap color, and the viewport as a tinted box in lineage blue. Click or drag moves the view.
+A 12px-radius panel with one rectangle per card, in verdict or gap color, and the viewport as a tinted box in lineage cyan. Click or drag moves the view.
 
 ### Record head
 Every record page opens with the card of the record, close up (`recordHead` in `src/study/pages.ts`): the kind with its dot and the badges, for a hypothesis the seven-segment stage track and the next skill, the gaps the map shows for it, and a grid of facts (who, when, what it is part of). The rules of the cards hold: the verdict tints the fill at 72% of the tint step, a hypothesis keeps its theme hue on the border, and a gap takes the border at 2px.
 
 ### Tests of a decision rule
-One row per test in the group the rule names (`Supported if all of`, `Refuted if any of`, then any other test): ID, the question and where it reads, the gauge, and the observed value with its state. A met test is tinted 7% lineage blue; the group head lists the chips but never counts them, because combining tests would be a verdict.
+One row per test in the group the rule names (`Supported if all of`, `Refuted if any of`, then any other test): ID, the question and where it reads, the gauge, and the observed value with its state. A met test is tinted 7% lineage cyan; the group head lists the chips but never counts them, because combining tests would be a verdict.
 
 ### Caveats
 A product's limits are one box: the warnings first, marked amber, then the other limits in two columns. Nothing is folded away. The box takes the amber border and a 35% amber tint only when it holds a warning.
