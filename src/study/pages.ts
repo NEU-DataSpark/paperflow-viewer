@@ -176,7 +176,7 @@ export class Context {
   /** The questions of a hypothesis that are still asked, by ID. */
   questionsOf(hypothesis: string): Obj<QuestionData>[] {
     return this.of<QuestionData>("question")
-      .filter((q) => q.data.hypothesis === hypothesis && !isRetired(q))
+      .filter((q) => linkTargets(q, "question-of").includes(hypothesis) && !isRetired(q))
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   }
 
@@ -187,7 +187,7 @@ export class Context {
 
   /** The questions that need a dataset. */
   neededBy(dataset: string): Obj<QuestionData>[] {
-    return this.of<QuestionData>("question").filter((q) => (q.data.data_needs ?? []).includes(dataset))
+    return this.of<QuestionData>("question").filter((q) => linkTargets(q, "data_needs").includes(dataset))
   }
 
   staleReason(id: string): string | undefined {
@@ -479,7 +479,7 @@ function sourcePage(ctx: Context, o: Obj<SourceData>): Page {
   const s = o.data
   const citedBy = ctx
     .of<HypothesisData>("hypothesis")
-    .filter((h) => h.data.basis?.some((b) => b.source === o.id))
+    .filter((h) => linkTargets(h, "basis").includes(o.id))
     .map((h) => h.id)
   const rows: [string, string][] = [
     ["Verified", s.verified ? `${badge(s.verified.status)} ${cell([s.verified.by, s.verified.date, s.verified.method].filter(Boolean).join(", "))}` : badge("unverified")],
@@ -532,10 +532,10 @@ function questionTable(ctx: Context, questions: readonly Obj<QuestionData>[], wi
     ["Question", ...(withHypothesis ? ["Hypothesis"] : []), "Asks", "Approach", "Data", "Answered by"],
     questions.map((q) => [
       `${ctx.link(q.id)} ${cell(q.data.title)}`,
-      ...(withHypothesis ? [q.data.hypothesis ? ctx.link(q.data.hypothesis) : "-"] : []),
+      ...(withHypothesis ? [ctx.links(linkTargets(q, "question-of"))] : []),
       cell(q.data.question ?? "-"),
       cell(q.data.approach ?? "-"),
-      ctx.links(q.data.data_needs),
+      ctx.links(linkTargets(q, "data_needs")),
       answered(q),
     ]),
   )
@@ -646,8 +646,8 @@ async function hypothesisPage(ctx: Context, o: Obj<HypothesisData>): Promise<Pag
       ["Relation", "Objects"],
       [
         ["Questions", ctx.links(questions.map((q) => q.id))],
-        ["Products expected", ctx.links(h.expects)],
-        ["Report slot", h.report_slot ? ctx.link(h.report_slot) : "-"],
+        ["Products expected", ctx.links(linkTargets(o, "expects"))],
+        ["Report slot", ctx.links(linkTargets(o, "report_slot"))],
       ],
     ),
     "",
@@ -696,7 +696,7 @@ function questionPage(ctx: Context, o: Obj<QuestionData>): Page {
         ["Part of hypothesis", q.hypothesis ? `${ctx.link(q.hypothesis)} ${cell(hypothesis?.data.title ?? "")}` : "-"],
         ["Verdict of the hypothesis", hypothesis ? badge(hypothesis.data.verdict?.status ?? "untested") : "-"],
         ["Other questions of it", ctx.links(siblings.map((x) => x.id))],
-        ["Needs data", ctx.links(q.data_needs)],
+        ["Needs data", ctx.links(linkTargets(o, "data_needs"))],
         ["Answered by", ctx.links(products.map((p) => p.id))],
       ],
     ),
@@ -785,13 +785,13 @@ async function datasetPage(ctx: Context, o: Obj<DatasetData>): Promise<Page> {
     table(
       ["Field", "Value"],
       [
-        ["Derived from", ctx.links(d.derived_from)],
+        ["Derived from", ctx.links(linkTargets(o, "derived_from"))],
         [
           "Source of",
           ctx.links(
             ctx
               .of<DatasetData>("dataset")
-              .filter((x) => (x.data.derived_from ?? []).includes(o.id))
+              .filter((x) => linkTargets(x, "derived_from").includes(o.id))
               .map((x) => x.id),
           ),
         ],
@@ -994,7 +994,7 @@ async function productPage(ctx: Context, o: Obj<ProductData>): Promise<Page> {
         ["Question", "Asks", "Hypothesis"],
         answers.map((id) => {
           const q = ctx.byId.get(id) as Obj<QuestionData> | undefined
-          return [`${ctx.link(id)} ${cell(q?.data.title ?? "")}`, cell(q?.data.question ?? "-"), q?.data.hypothesis ? ctx.link(q.data.hypothesis) : "-"]
+          return [`${ctx.link(id)} ${cell(q?.data.title ?? "")}`, cell(q?.data.question ?? "-"), q ? ctx.links(linkTargets(q, "question-of")) : "-"]
         }),
       ),
       "",
@@ -1153,9 +1153,10 @@ async function reportPage(ctx: Context): Promise<Page> {
       out.push(`<p class="pf-aside">Written${s.data.written_by ? ` by ${esc(s.data.written_by)}` : ""}${s.data.written_at ? ` on ${esc(s.data.written_at)}` : ""}.</p>`, "")
     if (s.data.opening) out.push(`**${(await prose(ctx, s.data.opening)).trim()}**`, "")
     out.push(...(await reportBlocks(ctx, s)))
-    if ((s.data.answers ?? []).length > 0) {
+    const answered = linkTargets(s, "answers")
+    if (answered.length > 0) {
       out.push("Hypotheses answered here, with their recorded verdicts:", "")
-      for (const id of s.data.answers ?? []) {
+      for (const id of answered) {
         const h = hypotheses.find((x) => x.id === id)
         out.push(`- ${ctx.link(id)} ${esc(h?.data.title ?? "")}: ${badge(h?.data.verdict?.status ?? "untested")}${h?.data.verdict?.judged_by ? ` judged by ${esc(h.data.verdict.judged_by)}` : ""}`)
       }
@@ -1194,7 +1195,7 @@ async function presentationPage(ctx: Context): Promise<Page> {
   const warnings = model.issues.length - errors
   const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
   const written = (s: Obj<SectionData>) => Boolean(s.data.opening) && (s.data.blocks ?? []).length > 0
-  const answering = (h: string) => sections.filter((s) => (s.data.answers ?? []).includes(h))
+  const answering = (h: string) => sections.filter((s) => linkTargets(s, "answers").includes(h))
   /** Report prose on one line, for a list item or a table cell. */
   const inline = async (text: string) => (await prose(ctx, text, figures)).replace(/\s+/g, " ").trim()
 
@@ -1228,7 +1229,10 @@ async function presentationPage(ctx: Context): Promise<Page> {
       "",
     )
   for (const s of sections.filter(written))
-    out.push(`**${await inline(s.data.opening ?? "")}** ${ctx.link(s.id)} ${esc(s.data.title)}${(s.data.answers ?? []).length > 0 ? `, answering ${ctx.links(s.data.answers)}` : ""}.`, "")
+    out.push(
+      `**${await inline(s.data.opening ?? "")}** ${ctx.link(s.id)} ${esc(s.data.title)}${linkTargets(s, "answers").length > 0 ? `, answering ${ctx.links(linkTargets(s, "answers"))}` : ""}.`,
+      "",
+    )
 
   out.push("## Hypotheses", "")
   if (hypotheses.length === 0) out.push("_None yet._", "")
@@ -1242,7 +1246,7 @@ async function presentationPage(ctx: Context): Promise<Page> {
       questions.length > 0 ? `Split into ${questions.map((q) => `${ctx.link(q.id)} ${esc(q.data.title)}`).join(", ")}.` : "Not split into questions yet.",
       rule ? `Decision rule v${rule.version ?? "?"}, ${rule.frozen_sha256 ? `frozen ${esc(rule.frozen_at ?? "")}`.trim() : "not frozen"}.` : "No decision rule yet.",
       (v?.evidence ?? []).length > 0 ? `Evidence: ${ctx.links(v?.evidence)}.` : "",
-      (h.data.basis ?? []).length > 0 ? `Basis: ${ctx.links([...new Set((h.data.basis ?? []).map((b) => b.source))])}.` : "",
+      linkTargets(h, "basis").length > 0 ? `Basis: ${ctx.links(linkTargets(h, "basis"))}.` : "",
     ].filter(Boolean)
     out.push(facts.join(" "), "")
   }
@@ -1257,7 +1261,7 @@ async function presentationPage(ctx: Context): Promise<Page> {
         `${ctx.link(d.id)} ${cell(d.data.title)}`,
         cell(d.data.status ?? "-"),
         ctx.links(ctx.neededBy(d.id).map((q) => q.id)),
-        ctx.links(d.data.derived_from),
+        ctx.links(linkTargets(d, "derived_from")),
         cell(list(d.data.derive?.rules)),
       ]),
     ),
@@ -1302,7 +1306,7 @@ async function presentationPage(ctx: Context): Promise<Page> {
         `${ctx.link(s.id)} ${cell(s.data.csl?.title ?? "")}`,
         cell(s.data.type ?? "-"),
         badge(s.data.verified?.status ?? "unverified"),
-        ctx.links(hypotheses.filter((h) => (h.data.basis ?? []).some((b) => b.source === s.id)).map((h) => h.id)),
+        ctx.links(hypotheses.filter((h) => linkTargets(h, "basis").includes(s.id)).map((h) => h.id)),
       ]),
     ),
     "",
@@ -1317,7 +1321,7 @@ async function presentationPage(ctx: Context): Promise<Page> {
       ["Section", "Answers", "Uses", "Written"],
       sections.map((s) => [
         `${ctx.link(s.id)} ${cell(s.data.title)}`,
-        ctx.links(s.data.answers),
+        ctx.links(linkTargets(s, "answers")),
         ctx.links(s.data.uses),
         written(s) ? cell([s.data.written_by, s.data.written_at].filter(Boolean).join(", ") || "yes") : "not yet",
       ]),

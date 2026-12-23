@@ -140,7 +140,7 @@ export function graphData(input: GraphInput): GraphData {
   const questions = of<QuestionData>("question").filter((o) => !isRetired(o))
   const questionIds = new Set(questions.map((q) => q.id))
   for (const o of questions) {
-    const needs = [...(o.data.data_needs ?? [])].sort(cmp)
+    const needs = linkTargets(o, "data_needs").sort(cmp)
     const answeredBy = products.filter((p) => answersOf(p).includes(o.id)).map((p) => p.id)
     add({
       id: o.id,
@@ -150,7 +150,7 @@ export function graphData(input: GraphInput): GraphData {
       approach: o.data.approach,
       info: `data ${needs.length > 0 ? needs.join(", ") : "none"} · ${answeredBy.length > 0 ? `answered by ${answeredBy.join(", ")}` : "no product"}`,
       facts: [
-        { label: "Part of", value: o.data.hypothesis ?? "-" },
+        { label: "Part of", value: linkTargets(o, "question-of")[0] ?? "-" },
         { label: "Needs data", value: needs.length > 0 ? needs.join(", ") : "none yet" },
         { label: "Answered by", value: answeredBy.length > 0 ? answeredBy.join(", ") : "no product yet" },
       ],
@@ -189,7 +189,7 @@ export function graphData(input: GraphInput): GraphData {
   const sections = of<SectionData>("section").filter((o) => !isRetired(o))
   const verdictOf = new Map(hypotheses.map((h) => [h.id, h.data.verdict?.status ?? "untested"]))
   for (const o of sections) {
-    const answers = [...new Set([...(o.data.answers ?? []), ...hypotheses.filter((h) => h.data.report_slot === o.id).map((h) => h.id)])].sort(cmp)
+    const answers = [...new Set([...linkTargets(o, "answers"), ...hypotheses.filter((h) => linkTargets(h, "report_slot").includes(o.id)).map((h) => h.id)])].sort(cmp)
     const counts = new Map<string, number>()
     for (const id of answers) counts.set(verdictOf.get(id) ?? "untested", (counts.get(verdictOf.get(id) ?? "untested") ?? 0) + 1)
     const info = [...counts.entries()]
@@ -275,17 +275,16 @@ export function graphData(input: GraphInput): GraphData {
     edges.set(`${from}\0${to}`, rel ? { from, to, rel } : { from, to })
   }
   for (const h of hypotheses) {
-    for (const b of h.data.basis ?? []) link(b.source, h.id)
+    for (const s of linkTargets(h, "basis")) link(s, h.id)
     for (const q of h.data.decision_rule?.questions ?? []) if (questionIds.has(q)) link(h.id, q)
   }
   for (const q of questions) {
-    if (q.data.hypothesis) link(q.data.hypothesis, q.id)
-    for (const d of q.data.data_needs ?? []) link(q.id, d)
+    for (const h of linkTargets(q, "question-of")) link(h, q.id)
+    for (const d of linkTargets(q, "data_needs")) link(q.id, d)
   }
-  for (const d of datasets) for (const parent of d.data.derived_from ?? []) link(parent, d.id)
+  for (const d of datasets) for (const parent of linkTargets(d, "derived_from")) link(parent, d.id)
   for (const p of products) {
-    for (const i of p.data.declared?.inputs ?? []) link(i, p.id)
-    for (const i of p.data.envelope?.inputs ?? []) link(i.ref, p.id)
+    for (const i of linkTargets(p, "inputs")) link(i, p.id)
     for (const q of answersOf(p)) link(q, p.id, "answers")
   }
 
