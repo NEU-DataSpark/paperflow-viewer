@@ -29,6 +29,9 @@ export function specColumns(spec: ChartSpec): string[] {
 
 function withData(spec: ChartSpec, declared: boolean, rows: readonly Record<string, string>[], columns: readonly Column[]): ChartData {
   const names = specColumns(spec)
+  // `where` keeps the rows whose cells read as the values it gives, as a test of a decision rule does.
+  const where = Object.entries(spec.where ?? {})
+  const kept = rows.filter((r) => where.every(([column, value]) => r[column] === String(value)))
   return {
     spec,
     declared,
@@ -36,7 +39,7 @@ function withData(spec: ChartSpec, declared: boolean, rows: readonly Record<stri
       const c = columns.find((col) => col.name === name)
       return { name, label: c?.label, unit: c?.unit, type: c?.type, format: c?.format }
     }),
-    rows: rows.slice(0, MAX_ROWS).map((r) => Object.fromEntries(names.map((n) => [n, r[n] ?? ""]))),
+    rows: kept.slice(0, MAX_ROWS).map((r) => Object.fromEntries(names.map((n) => [n, r[n] ?? ""]))),
   }
 }
 

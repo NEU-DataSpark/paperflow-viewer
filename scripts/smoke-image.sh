@@ -30,6 +30,11 @@ ls "$out"/hypotheses/h-*/index.html >/dev/null || { echo "no hypothesis page was
 ls "$out"/papers/*/index.html >/dev/null || { echo "no paper page was built" >&2; exit 1; }
 if grep -q "A paper cannot be read" "$out/papers/index.html"; then echo "a paper of the study cannot be read" >&2; exit 1; fi
 
+if ls "$study"/posters/*/POSTER.yaml >/dev/null 2>&1; then
+  ls "$out"/posters/*/sheet/index.html >/dev/null || { echo "no poster sheet was built" >&2; exit 1; }
+  if grep -q "A poster cannot be read" "$out/posters/index.html"; then echo "a poster of the study cannot be read" >&2; exit 1; fi
+fi
+
 echo "== typeset mode"
 paper="$(cd "$study" && ls -d papers/*/PAPER.yaml 2>/dev/null | head -n 1 | xargs -r dirname)"
 if [ -n "$paper" ]; then

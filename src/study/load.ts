@@ -6,6 +6,7 @@ import { parse } from "yaml"
 
 import { json, failure, pool, type CliOptions } from "./cli.ts"
 import { loadPapers } from "./papers.ts"
+import { loadPosters } from "./posters.ts"
 import { splitText } from "./text.ts"
 
 export { splitText }
@@ -17,6 +18,8 @@ import type { Issue, Kind, Obj, Schedule, SectionData, StudyInfo, StudyModel, St
 export interface LoadOptions extends CliOptions {
   /** Folders with papers besides `papers/` in the study: each is a paper root (has PAPER.yaml) or holds paper roots. */
   paperDirs?: string[]
+  /** Folders with posters besides `posters/` in the study: each is a poster root (has POSTER.yaml) or holds poster roots. */
+  posterDirs?: string[]
 }
 
 /** A path inside the study, or undefined when it would leave the study. */
@@ -65,6 +68,8 @@ export async function loadStudy(options: LoadOptions): Promise<StudyState> {
     report: { text: new Map() },
     papers: [],
     paperProblems: [],
+    posters: [],
+    posterProblems: [],
   }
   if (!validate.value) model.issues.push({ code: "VIEWER", severity: "error", message: failure(validate.result, "validate") })
   // The schedule and the team. A CLI without the `schedule` command (or one that fails) leaves them out: the study still shows, and the pages say why.
@@ -95,5 +100,9 @@ export async function loadStudy(options: LoadOptions): Promise<StudyState> {
   const { papers, problems } = await loadPapers(opts, root, options.paperDirs)
   model.papers = papers
   model.paperProblems = problems
+  // The posters, likewise: an older CLI without `poster` lists each as a problem with the reason.
+  const posters = await loadPosters(opts, root, options.posterDirs)
+  model.posters = posters.posters
+  model.posterProblems = posters.problems
   return { state: "ok", model }
 }

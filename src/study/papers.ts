@@ -17,24 +17,27 @@ const slugOf = (text: string) =>
     .replace(/^-+|-+$/g, "")
     .toLowerCase() || "paper"
 
-/** The paper roots under `dir`: `dir` itself when it has PAPER.yaml, otherwise its sub-folders that have one. */
-async function rootsIn(dir: string): Promise<string[]> {
-  if (existsSync(join(dir, "PAPER.yaml"))) return [dir]
+/** The roots under `dir`: `dir` itself when it has the marker file, otherwise its sub-folders that have it. */
+async function rootsIn(dir: string, marker: string): Promise<string[]> {
+  if (existsSync(join(dir, marker))) return [dir]
   let names: string[]
   try {
     names = (await readdir(dir, { withFileTypes: true })).filter((e) => e.isDirectory() && !e.name.startsWith(".")).map((e) => e.name)
   } catch {
     return []
   }
-  return names.sort().flatMap((name) => (existsSync(join(dir, name, "PAPER.yaml")) ? [join(dir, name)] : []))
+  return names.sort().flatMap((name) => (existsSync(join(dir, name, marker)) ? [join(dir, name)] : []))
 }
 
-/** Where papers are looked for: `papers/` in the study, then every folder in `extra`. The same paper found twice counts once. */
-export async function findPapers(root: string, extra: readonly string[] = []): Promise<string[]> {
+/** Where roots are looked for: the named folder of the study, then every folder in `extra`. The same root found twice counts once. */
+export async function findRoots(root: string, folder: string, marker: string, extra: readonly string[] = []): Promise<string[]> {
   const found = new Set<string>()
-  for (const dir of [join(root, "papers"), ...extra.filter((d) => d.trim() !== "").map((d) => resolve(d))]) for (const paper of await rootsIn(dir)) found.add(paper)
+  for (const dir of [join(root, folder), ...extra.filter((d) => d.trim() !== "").map((d) => resolve(d))]) for (const hit of await rootsIn(dir, marker)) found.add(hit)
   return [...found]
 }
+
+/** Where papers are looked for: `papers/` in the study, then every folder in `extra`. */
+export const findPapers = (root: string, extra: readonly string[] = []): Promise<string[]> => findRoots(root, "papers", "PAPER.yaml", extra)
 
 async function yamlFile<T>(dir: string, file: string): Promise<Partial<T> | undefined> {
   try {

@@ -10,9 +10,11 @@ import { dateState, localDate, timeline } from "../derive/schedule.ts"
 import { themeHue } from "../derive/theme.ts"
 import { cell, esc, formatValue, parseCsv } from "./format.ts"
 import { isRetired, linkRefs, linkTargets, type Ref } from "./metamodel.ts"
+import { posterPages } from "./poster-pages.ts"
 import { paperPages } from "./paper-pages.ts"
 import { insideStudy } from "./load.ts"
 import type {
+  PosterModel,
   Column,
   DatasetData,
   HypothesisData,
@@ -45,6 +47,8 @@ export interface Page {
   template?: "splash"
   /** `reading` stacks the sections one under the other at reading width, as in a document (the full text of a paper); by default short sections may sit side by side. */
   layout?: "reading"
+  /** The overview page of a poster carries the poster, for its sheet: a page of its own that the site around it is not part of. */
+  poster?: PosterModel
 }
 
 /** The sections of the sidebar, in order, and the folder each one lives in. */
@@ -1555,5 +1559,6 @@ export async function buildPages(state: StudyState, base = "/", today = localDat
   pages.push(verdictsPage(ctx), await reportPage(ctx), await presentationPage(ctx))
   // After the report, which owns the table of numbers of the report: a paper keeps its own figures.
   pages.push(...(await paperPages(ctx)))
+  pages.push(...posterPages(ctx))
   return pages
 }

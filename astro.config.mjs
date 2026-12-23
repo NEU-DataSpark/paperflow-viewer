@@ -11,7 +11,7 @@ export default defineConfig({
   integrations: [
     starlight({
       title: "Paperflow Viewer",
-      description: "Read a Paperflow study: sources, hypotheses, questions, data, rules, products, verdicts and the report, and the papers that draw on it.",
+      description: "Read a Paperflow study: sources, hypotheses, questions, data, rules, products, verdicts and the report, and the papers and posters that draw on it.",
       customCss: ["./src/styles/viewer.css", "./src/styles/blocks.css", "./src/styles/docs.css"],
       // The title sets the ID of a record apart; the theme switch is three buttons with a reveal (src/components).
       components: { PageTitle: "./src/components/PageTitle.astro", ThemeSelect: "./src/components/ThemeSelect.astro" },
@@ -36,6 +36,7 @@ export default defineConfig({
         { label: "Report", slug: "report" },
         { label: "Presentation", slug: "presentation" },
         { label: "Papers", collapsed: true, items: [{ autogenerate: { directory: "papers", collapsed: true } }] },
+        { label: "Posters", collapsed: true, items: [{ autogenerate: { directory: "posters", collapsed: true } }] },
       ],
     }),
   ],

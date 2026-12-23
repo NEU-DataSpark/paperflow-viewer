@@ -202,8 +202,8 @@
     for (const y of spec.y) {
       for (const part of parts) {
         const color = nextColor()
-        // With one measure, a series is named by its value alone ("speed 1.5"); with several, the measure comes first.
-        const seriesName = part.name === undefined ? undefined : `${labelOf(data, spec.series)} ${part.name}`
+        // A series that is a number says of what ("speed 1.5"); a name stands alone. With several measures, the measure comes first.
+        const seriesName = part.name === undefined ? undefined : Number.isFinite(Number(part.name)) ? `${labelOf(data, spec.series)} ${part.name}` : part.name
         const name = spec.y.length === 1 && seriesName ? seriesName : [labelOf(data, y.column, y.label), seriesName].filter(Boolean).join(" · ")
         const yAxisID = y.axis === "y2" ? "y2" : "y"
         const point = (row) => {

@@ -7,8 +7,9 @@ import { join } from "node:path"
  * A small study on disk and a stand-in for the Paperflow CLI that answers `--json` from fixed data, so the tests do not need the real CLI.
  * `revisions` gives the paper a second snapshot, comments on both and the revisions between them (implies `paper`).
  * `legacy` makes the stand-in an older CLI without the `schedule` command; `noTeam` makes the schedule name no team; `brokenTeam` makes it report a team file that cannot be read.
+ * `poster` gives the study a poster in `posters/roadshow`, drawing on it as `demo`.
  */
-export function fixture({ hostile = false, paper = false, revisions = false, legacy = false, noTeam = false, brokenTeam = false } = {}) {
+export function fixture({ hostile = false, paper = false, poster = false, revisions = false, legacy = false, noTeam = false, brokenTeam = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), "viewer-study-"))
   writeFileSync(join(root, "STUDY.yaml"), "name: demo\ntitle: Demo study\npurpose: A study for tests\nlanguage: en\n")
   mkdirSync(join(root, "products", "P-001"), { recursive: true })
@@ -250,14 +251,67 @@ export function fixture({ hostile = false, paper = false, revisions = false, leg
     }
     paperAnswers.validate = { issues: [{ code: "W-UNVERIFIED", severity: "warning", id: "demo:S-001", file: "text.md", message: "demo:S-001 is cited in PS-1 but its source is not verified" }] }
   }
+  const posterAnswers = {}
+  if (poster) {
+    const dir = join(root, "posters", "roadshow")
+    mkdirSync(join(dir, "assets"), { recursive: true })
+    mkdirSync(join(root, "sources", "S-001"), { recursive: true })
+    writeFileSync(join(root, "sources", "S-001", "source.yaml"), "id: S-001\ncsl:\n  title: A source\n  author: [{family: Peano}]\n  issued: {date-parts: [[1889]]}\n")
+    writeFileSync(join(root, "products", "P-001", "product.json"), JSON.stringify(objects["P-001"].data.envelope))
+    writeFileSync(join(dir, "POSTER.yaml"), "name: roadshow\ntitle: Addition\nstudies:\n  demo: ../..\n")
+    writeFileSync(
+      join(dir, "text.md"),
+      `## question\n\nDoes **order** matter? We drew {{cell:demo:P-001#integer@n}} triples ({{cite:demo:S-001}}).${hostile ? " <script>alert(4)</script> [go](javascript:alert(5))" : ""}\n\n## other\n\nNot shown.\n`,
+    )
+    writeFileSync(join(dir, "assets", "logo.svg"), '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>')
+    posterAnswers.status = {
+      poster: { name: "roadshow", title, authors: ["Alice Example"], event: "Demo day", format: { width: 36, height: 24, unit: "in" }, theme: { primary: "#112233", accent: "red;}" } },
+      panels: [
+        {
+          title: "Motivation",
+          blocks: [
+            { type: "text", heading: "The question", file: "text.md", anchor: "question", style: "plain" },
+            { type: "hypotheses", items: [{ ref: "demo:H-001", label: title, status: "supported" }] },
+            { type: "asset", path: "assets/logo.svg", alt: "Logo" },
+            // Outside the poster and its studies: never read.
+            { type: "asset", path: "../../../outside.svg", alt: "Outside" },
+          ],
+        },
+        {
+          title: "Results",
+          blocks: [
+            { type: "stats", items: [{ value: "{{cell:demo:P-001#integer@rate}}", label: "counterexample rate" }] },
+            {
+              type: "row",
+              blocks: [
+                { type: "product", product: "demo:P-001", as: "chart", chart: "rate-by-domain" },
+                { type: "product", product: "demo:P-001", as: "table" },
+              ],
+            },
+          ],
+        },
+      ],
+      products: [{ ref: "demo:P-001", record: "../../products/P-001/product.json", files: [{ role: "data", path: "../../products/P-001/data.csv" }] }],
+      sources: [{ ref: "demo:S-001", record: "../../sources/S-001/source.yaml" }],
+      studies: ["demo"],
+      notOk: [],
+      snapshot: "v1",
+      changedSinceSnapshot: [],
+      errors: 0,
+      warnings: 1,
+    }
+    posterAnswers.validate = { issues: [{ code: "W-UNVERIFIED", severity: "warning", id: "demo:S-001", file: "text.md", message: "not verified" }] }
+  }
   const bin = join(root, "fake-paperflow.mjs")
   writeFileSync(
     bin,
     `const [cmd, id] = process.argv.slice(2)
 const answers = ${JSON.stringify(answers)}
 const paperAnswers = ${JSON.stringify(paperAnswers)}
+const posterAnswers = ${JSON.stringify(posterAnswers)}
 const objects = ${JSON.stringify(objects)}
 if (cmd === "paper") process.stdout.write(JSON.stringify(paperAnswers[id] ?? {}))
+else if (cmd === "poster") process.stdout.write(JSON.stringify(posterAnswers[id] ?? {}))
 else if (cmd === "schedule" && ${legacy}) {
   process.stderr.write("error: unknown command 'schedule'\\n")
   process.exit(2)

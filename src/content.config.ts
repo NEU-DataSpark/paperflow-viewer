@@ -1,12 +1,22 @@
 import { defineCollection } from "astro:content"
+import { z } from "astro/zod"
 import { docsSchema } from "@astrojs/starlight/schema"
 
 import { studyLoader } from "./loaders/study.ts"
 
+/** The sheet of a poster, carried by its overview page for src/pages/posters/[poster]/sheet.astro. */
+const pfSheet = z.object({ slug: z.string(), title: z.string(), lang: z.string(), page: z.string(), html: z.string() }).optional()
+const dirs = (value: string | undefined) => (value ?? "").split(":").filter(Boolean)
+
 // The pages are not files: they are written from the study mounted at STUDY_DIR, and written again when it changes.
 export const collections = {
   docs: defineCollection({
-    loader: studyLoader({ studyDir: process.env.STUDY_DIR ?? "/study", bin: process.env.PAPERFLOW_BIN ?? "paperflow", paperDirs: (process.env.PAPER_DIRS ?? "").split(":").filter(Boolean) }),
-    schema: docsSchema(),
+    loader: studyLoader({
+      studyDir: process.env.STUDY_DIR ?? "/study",
+      bin: process.env.PAPERFLOW_BIN ?? "paperflow",
+      paperDirs: dirs(process.env.PAPER_DIRS),
+      posterDirs: dirs(process.env.POSTER_DIRS),
+    }),
+    schema: docsSchema({ extend: z.object({ pfSheet }) }),
   }),
 }

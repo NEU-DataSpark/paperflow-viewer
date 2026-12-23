@@ -1,0 +1,30 @@
+---
+// The sheet of one poster as a bare page: nothing of the site around it, so the browser prints it at the size the poster records.
+import { getCollection } from "astro:content"
+
+export async function getStaticPaths() {
+  const pages = await getCollection("docs", (entry) => entry.data.pfSheet !== undefined)
+  return pages.map((entry) => ({ params: { poster: entry.data.pfSheet!.slug }, props: { sheet: entry.data.pfSheet! } }))
+}
+
+const { sheet } = Astro.props
+const base = import.meta.env.BASE_URL.replace(/\/$/, "")
+---
+
+<!doctype html>
+<html lang={sheet.lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{sheet.title}</title>
+    <link rel="stylesheet" href={`${base}/poster.css`} />
+    <style is:inline set:html={`@page { size: ${sheet.page}; margin: 0; }`}></style>
+  </head>
+  <body>
+    <Fragment set:html={sheet.html} />
+    <!-- poster.js sets the chart defaults of a printed sheet before charts.js draws. -->
+    <script is:inline src={`${base}/vendor/chart.umd.js`}></script>
+    <script is:inline src={`${base}/poster.js`}></script>
+    <script is:inline src={`${base}/charts.js`}></script>
+  </body>
+</html>

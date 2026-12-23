@@ -15,7 +15,7 @@ on:
 
 env:
   IMAGE: ghcr.io/paperflow-org/paperflow-viewer
-  PAPERFLOW_REF: 63abb674fe41b7ec3f6a99d1319df5c75ccf186c
+  PAPERFLOW_REF: f924defaabfe39d89696071abbbc35bc8399332d
 
 permissions:
   contents: read

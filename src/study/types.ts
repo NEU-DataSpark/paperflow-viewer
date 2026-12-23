@@ -102,6 +102,8 @@ export interface ChartSpec {
   interval?: string
   axes?: { y?: { label?: string; scale?: string; zero?: boolean }; y2?: { label?: string; scale?: string; zero?: boolean } }
   references?: { axis: string; value: number; label: string }[]
+  /** Keeps only the rows with these cells. */
+  where?: Record<string, unknown>
 }
 
 export interface SourceData {
@@ -360,6 +362,62 @@ export interface PaperProblem {
   message: string
 }
 
+/** One block of a poster panel, as `paperflow poster status` lays it out. */
+export type PosterBlock = { heading?: string } & (
+  | { type: "text"; file: string; anchor: string; style: string }
+  | { type: "stats"; items: { value: string; label: string }[] }
+  | { type: "product"; product: string; as: string; chart?: string }
+  | { type: "hypotheses"; items: { ref: string; label: string; status: string | null }[] }
+  | { type: "asset"; path: string; alt: string }
+  | { type: "row"; blocks: PosterBlock[] }
+)
+
+export interface PosterHeader {
+  name: string
+  title: string
+  subtitle?: string
+  language?: string
+  event?: string
+  authors: string[]
+  credits?: string
+  footer?: string
+  format?: { width: number; height: number; unit: string }
+  theme?: { primary?: string; accent?: string; logo?: string }
+  preliminary?: string
+}
+
+/** What `paperflow poster status --json` prints. Paths are relative to the poster root. */
+export interface PosterStatus {
+  poster: PosterHeader | null
+  panels: { title: string; blocks: PosterBlock[] }[]
+  products: { ref: string; record: string; files: { role: string; path: string }[] }[]
+  sources: { ref: string; record: string }[]
+  studies: string[]
+  notOk: { ref: string; state: string; message: string }[]
+  snapshot: string | null
+  changedSinceSnapshot: string[] | null
+  errors: number
+  warnings: number
+}
+
+/** A poster that was read. It sits beside the studies it draws on and the viewer never writes to it. */
+export interface PosterModel {
+  /** Absolute path of the poster root (has POSTER.yaml). */
+  dir: string
+  /** Unique, URL-safe, from the poster name. Names its pages. */
+  slug: string
+  status: PosterStatus & { poster: PosterHeader }
+  issues: Issue[]
+  /** Folders its files may be read from: the root and the studies it names. */
+  roots: string[]
+}
+
+/** A poster that could not be read: shown as a state, never a crash. */
+export interface PosterProblem {
+  dir: string
+  message: string
+}
+
 /** A mounted study that was read. Files are read lazily through `read`, so a page never holds more than it shows. */
 export interface StudyModel {
   root: string
@@ -374,6 +432,8 @@ export interface StudyModel {
   report: { title?: string; text: Map<string, string> }
   papers: PaperModel[]
   paperProblems: PaperProblem[]
+  posters: PosterModel[]
+  posterProblems: PosterProblem[]
   /** The schedule and team, when the CLI has the `schedule` command. Absent with an older CLI, or when it failed (`scheduleProblem` says why). */
   schedule?: Schedule
   scheduleProblem?: string

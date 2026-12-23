@@ -5,7 +5,8 @@ import type { Loader } from "astro/loaders"
 import { localDate } from "../derive/schedule.ts"
 import { renderBlocks } from "../render/blocks.ts"
 import { loadStudy } from "../study/load.ts"
-import { buildPages } from "../study/pages.ts"
+import { buildPages, slug } from "../study/pages.ts"
+import { drawSheet } from "../study/poster-sheet.ts"
 
 export interface StudyLoaderOptions {
   /** Root of the study (has STUDY.yaml). It may change while the site runs. */
@@ -14,6 +15,8 @@ export interface StudyLoaderOptions {
   bin: string
   /** Folders with papers besides `papers/` in the study. They are watched too. */
   paperDirs?: string[]
+  /** Folders with posters besides `posters/` in the study. They are watched too. */
+  posterDirs?: string[]
 }
 
 /** Paths inside the study that change without the study changing, or that Paperflow itself writes. Watching them would loop. */
@@ -34,10 +37,12 @@ export function studyLoader(options: StudyLoaderOptions): Loader {
 
       const sync = async () => {
         const started = Date.now()
-        const state = await loadStudy({ studyDir: root, bin: options.bin, paperDirs: options.paperDirs })
+        const state = await loadStudy({ studyDir: root, bin: options.bin, paperDirs: options.paperDirs, posterDirs: options.posterDirs })
         const pages = await buildPages(state, config.base)
         const seen = new Set<string>()
         for (const page of pages) {
+          // The sheet of a poster is drawn here, where Astro's Markdown renderer is, and kept with the overview page for the sheet route.
+          const sheet = page.poster ? await drawSheet(page.poster, async (markdown) => (await context.renderMarkdown(markdown)).html) : undefined
           const data = await context.parseData({
             id: page.id,
             data: {
@@ -46,6 +51,7 @@ export function studyLoader(options: StudyLoaderOptions): Loader {
               sidebar: { order: page.order, label: page.label },
               tableOfContents: page.template === "splash" ? false : undefined,
               template: page.template,
+              ...(sheet && page.poster ? { pfSheet: { slug: slug(page.poster.slug), title: page.title, lang: page.poster.status.poster.language ?? "en", page: sheet.page, html: sheet.html } } : {}),
             },
           })
           seen.add(page.id)
@@ -83,7 +89,7 @@ export function studyLoader(options: StudyLoaderOptions): Loader {
 
       if (watcher) {
         let timer: NodeJS.Timeout | undefined
-        const watched = [root, ...(options.paperDirs ?? []).map((d) => resolve(d))]
+        const watched = [root, ...[...(options.paperDirs ?? []), ...(options.posterDirs ?? [])].map((d) => resolve(d))]
         watcher.add(watched)
         watcher.on("all", (_event, path) => {
           const full = resolve(path)

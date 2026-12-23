@@ -24,6 +24,7 @@ The home page is the map. The left menu has one first-level entry per stage of t
 | Report | The report sections, with numbers read from the product cells and a table that lists each of them |
 | Presentation | The last stage of the research cycle: the study introduced on one page, built from its records alone. The purpose and counts, the findings (each hypothesis with its recorded verdict, and each answer of the report with its numbers read from the product cells), every hypothesis, question, dataset, product, rule, source and report section, and what still stands before it is presented (validation, hashes, stale products, verdicts, report). It covers what `paperflow readme` writes to `README.md`, which the CLI still does |
 | Papers | One group per paper that draws on the study: an overview (claim, studies, sections, scope, issues, snapshots), the full text on one page, ready to print, one page per section, the review comments (each with the revision item that answers it and the version it settled in), the history (each snapshot with its Git tag, the comments on it and the revision items between versions, an `internal` item marked as such) and the materials. See [Papers](#papers) |
+| Posters | One page per poster that draws on the study, with its state, its panels and its issues, and a link to the sheet itself, ready to print. See [Posters](#posters) |
 
 The study is read with the Paperflow CLI (`ls`, `get`, `status`, `validate`, `verify`, `schedule`, all with `--json`) and a few plain files (`STUDY.yaml`, the report text, product tables). The viewer never writes to the study.
 
@@ -43,6 +44,16 @@ A paper is a document that draws on one or more studies (`paperflow paper ...`).
 - **The pages.** `papers/` lists every paper. `papers/<paper>/` is the overview, with one page per section (its text, with numbers read from the product cells and citations linked to the sources, as in the report, plus the hypotheses it answers with their recorded verdicts), the review comments (each with the revision item that answers it and the version it settled in), the history (each snapshot with its Git tag, the comments on it and the revision items between versions, an `internal` item marked as such) and the materials. A reference in a paper is `alias:ID`, where the alias is the one `PAPER.yaml` gives the study: the references to the attached study become links, and the references to a study that is not attached stay plain text.
 - **The full text.** `papers/<paper>/read/` is the whole paper on one page: every section in the order of the outline, numbered by its place in it, with numbers read from the product cells, citations numbered in the order they first appear (`[1]`) and a list of references at the end. A section that takes a report section shows it with its charts and tables; a section with its own text shows the products it places (`blocks` in `outline.yaml`) after its text. A note says when the page is a working copy (errors, sections not written or changed since the snapshot). The button "Print or save as PDF" opens the browser's print dialog; the print style drops the site's header, menus and notes and sets the text in a serif. This is the quick way to read or share a draft; for a submission, typeset it (below).
 - **What it reads.** `paperflow paper status` and `paper validate` (both with `--json`) and the plain files of the paper (`outline.yaml`, `scope.yaml`, `materials.yaml`, `text.md`, `reviews/`, `snapshots/`). The history page (snapshots, their Git tags, the comments on each and the revision items that answered them) comes from the `history` field of `paper status`.
+
+## Posters
+
+A poster (`paperflow poster`) is one sheet for a talk or a booth that shows a chosen part of one or more studies.
+
+- **Where posters are found.** In `posters/` of the attached study (each folder with a `POSTER.yaml`), and in every folder listed in `POSTER_DIRS`, in the same way as `PAPER_DIRS` for papers. A poster that cannot be read is listed on the Posters page with the reason.
+- **The sheet.** `posters/<poster>/sheet/` is the poster alone, at the size `POSTER.yaml` records (36 × 24 in when it records none): a header, the panels as numbered columns (two to a line on an upright sheet) and a footer with the cited sources. Numbers come from the product cells, verdicts from the study and charts from the products. Text written in the poster is shown as text, not run as HTML.
+- **Print it.** Use the browser's print dialog on the sheet and save as PDF, with no margins and background graphics on. The size of the page is set by the sheet.
+- **The whole sheet is used.** A chart takes the height its panel has left and the type is enlarged until the fullest panel is full, never made smaller. A block with `as: chart` is drawn from the product's chart declaration, so its labels fit a poster; `as: image` shows the drawn file. On screen, a panel with room left says how much.
+- **What to check first.** A panel whose content is too tall or too wide is framed and says by how much; shorten it, because a printer cuts it the same way. A table with many columns rarely fits one column of a poster: show a chart, a few numbers, or a smaller table product. A sheet that has errors, draws on a product that is not ok, or differs from its last snapshot carries a "Draft" label.
 
 ## Typeset a paper
 
@@ -113,6 +124,7 @@ The script takes the viewer from this working tree and the Paperflow CLI from a 
 | `PORT` | `8080` | Port of `serve` |
 | `SITE_BASE` | `/` | Base path, for serving below a path |
 | `PAPER_DIRS` | unset | Folders with papers besides `papers/` in the study, separated by `:`. Each is a paper root or holds paper roots. They are watched too |
+| `POSTER_DIRS` | unset | Folders with posters besides `posters/` in the study, separated by `:`. Each is a poster root or holds poster roots. They are watched too |
 | `TYPST_BIN` | `typst` | Typst, for `typeset` |
 | `TYPST_FONT_PATHS` | unset | Extra font folders for Typst, separated by `:` |
 | `WATCH_POLL` | unset | Set to `1` to poll for changes, when a network mount or a container volume does not report them |
