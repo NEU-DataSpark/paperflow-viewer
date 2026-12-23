@@ -623,7 +623,7 @@ async function hypothesisPage(ctx: Context, o: Obj<HypothesisData>): Promise<Pag
   if (h.verdict) {
     out.push(`${badge(h.verdict.status)} judged by ${esc(h.verdict.judged_by ?? "unknown")}${h.verdict.judged_at ? ` on ${esc(h.verdict.judged_at)}` : ""}`, "")
     if (h.verdict.reasons) out.push(`> ${esc(h.verdict.reasons)}`, "")
-    out.push(`Evidence: ${ctx.links(h.verdict.evidence)}`, "")
+    out.push(`Evidence: ${ctx.links(linkTargets(o, "evidence"))}`, "")
   } else out.push(`${badge("untested")} No verdict is recorded.`, "")
 
   out.push("## Questions", "")
@@ -1050,7 +1050,7 @@ function verdictsPage(ctx: Context): Page {
           badge(h.data.verdict?.status ?? "untested"),
           cell(h.data.verdict ? `${h.data.verdict.judged_by ?? "-"}${h.data.verdict.judged_at ? `, ${h.data.verdict.judged_at}` : ""}` : "-"),
           rule ? `v${rule.version ?? "?"}, ${rule.frozen_sha256 ? `frozen ${cell(rule.frozen_at)}` : "not frozen"}` : "none",
-          ctx.links(h.data.verdict?.evidence),
+          ctx.links(linkTargets(h, "evidence")),
         ]
       }),
     ),
@@ -1243,7 +1243,6 @@ async function presentationPage(ctx: Context): Promise<Page> {
   out.push("## Hypotheses", "")
   if (hypotheses.length === 0) out.push("_None yet._", "")
   for (const h of hypotheses) {
-    const v = h.data.verdict
     const rule = h.data.decision_rule
     const questions = ctx.questionsOf(h.id)
     out.push(`### ${h.id} ${esc(h.data.title)}`, "")
@@ -1251,7 +1250,7 @@ async function presentationPage(ctx: Context): Promise<Page> {
     const facts = [
       questions.length > 0 ? `Split into ${questions.map((q) => `${ctx.link(q.id)} ${esc(q.data.title)}`).join(", ")}.` : "Not split into questions yet.",
       rule ? `Decision rule v${rule.version ?? "?"}, ${rule.frozen_sha256 ? `frozen ${esc(rule.frozen_at ?? "")}`.trim() : "not frozen"}.` : "No decision rule yet.",
-      (v?.evidence ?? []).length > 0 ? `Evidence: ${ctx.links(v?.evidence)}.` : "",
+      linkTargets(h, "evidence").length > 0 ? `Evidence: ${ctx.links(linkTargets(h, "evidence"))}.` : "",
       linkTargets(h, "basis").length > 0 ? `Basis: ${ctx.links(linkTargets(h, "basis"))}.` : "",
     ].filter(Boolean)
     out.push(facts.join(" "), "")
