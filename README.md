@@ -20,7 +20,7 @@ The home page is the map. The left menu has one first-level entry per stage of t
 | Data | One page per dataset: the questions that need it, what it is derived from, method, parameters, manifest, tables with a preview |
 | Rules | One page per rule: definitions, parameters, the products that use it |
 | Products | One page per product: status, the questions it answers (and a note when it joins several), limits, the charts the product declares (or default charts of its table), a sortable data table with an in-browser hash check, lineage, columns |
-| Verdicts | Every recorded verdict with who judged it and the decision rule |
+| Verdicts | Every recorded verdict with who judged it and the decision rule. A verdict that cites a retired product is marked `judge again`, and the retired evidence is marked `retired` |
 | Report | The report sections, with numbers read from the product cells and a table that lists each of them |
 | Presentation | The last stage of the research cycle: the study introduced on one page, built from its records alone. The purpose and counts, the findings (each hypothesis with its recorded verdict, and each answer of the report with its numbers read from the product cells), every hypothesis, question, dataset, product, rule, source and report section, and what still stands before it is presented (validation, hashes, stale products, verdicts, report). It covers what `paperflow readme` writes to `README.md`, which the CLI still does |
 | Papers | One group per paper that draws on the study: an overview (claim, studies, sections, scope, issues, snapshots), the full text on one page, ready to print, one page per section, the review comments (each with the revision item that answers it and the version it settled in), the history (each snapshot with its Git tag, the comments on it and the revision items between versions, an `internal` item marked as such) and the materials. See [Papers](#papers) |
@@ -119,7 +119,7 @@ The script takes the viewer from this working tree and the Paperflow CLI from a 
 
 ## Develop
 
-Needs Node 22 or later, pnpm and a built Paperflow CLI.
+Needs Node 22.23.4 or later (the minimum of Astro; CI and the image use Node 24), pnpm and a built Paperflow CLI.
 
 ```bash
 pnpm install
