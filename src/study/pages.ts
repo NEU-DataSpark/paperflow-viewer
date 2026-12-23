@@ -1079,17 +1079,29 @@ function citedByVerdicts(ctx: Context, o: Obj<ProductData>): string[] {
 function verdictsPage(ctx: Context): Page {
   const hypotheses = ctx.of<HypothesisData>("hypothesis").filter((h) => !isRetired(h))
   const out: string[] = ["Each verdict is a record written by the actor named beside it. Paperflow does not compute or judge verdicts.", ""]
+  const fallen = hypotheses.filter((h) => retiredEvidence(ctx, h).length > 0)
+  if (fallen.length > 0)
+    out.push(
+      note(
+        "danger",
+        `${fallen.length === 1 ? "1 verdict no longer stands" : `${fallen.length} verdicts no longer stand`}.`,
+        `${ctx.links(fallen.map((h) => h.id))} ${fallen.length === 1 ? "cites" : "cite"} a retired product. Each must be judged again on products that are not retired (<code>E-EVIDENCE-RETIRED</code>).`,
+      ),
+      "",
+    )
   out.push(
     table(
       ["Hypothesis", "Verdict", "Judged by", "Decision rule", "Evidence"],
       hypotheses.map((h) => {
         const rule = h.data.decision_rule
+        const retired = new Set(retiredEvidence(ctx, h))
+        const evidence = linkTargets(h, "evidence")
         return [
           `${ctx.link(h.id)} ${cell(h.data.title)}`,
-          badge(h.data.verdict?.status ?? "untested"),
+          `${badge(h.data.verdict?.status ?? "untested")}${retired.size > 0 ? ` ${badge("judge again")}` : ""}`,
           cell(h.data.verdict ? `${h.data.verdict.judged_by ?? "-"}${h.data.verdict.judged_at ? `, ${h.data.verdict.judged_at}` : ""}` : "-"),
           rule ? `v${rule.version ?? "?"}, ${rule.frozen_sha256 ? `frozen ${cell(rule.frozen_at)}` : "not frozen"}` : "none",
-          ctx.links(linkTargets(h, "evidence")),
+          evidence.length > 0 ? evidence.map((id) => `${ctx.link(id)}${retired.has(id) ? ` ${badge("retired")}` : ""}`).join(", ") : "-",
         ]
       }),
     ),

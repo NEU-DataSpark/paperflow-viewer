@@ -89,7 +89,7 @@
   --h: 150;
   --k: 1;
 }
-:is(.pf-badge, .pf-chip):is(.pf-refuted, .pf-invalid, .pf-error, .pf-hash-mismatch, .pf-failed, .pf-overdue) {
+:is(.pf-badge, .pf-chip):is(.pf-refuted, .pf-invalid, .pf-error, .pf-hash-mismatch, .pf-failed, .pf-overdue, .pf-judge-again) {
   --h: 25;
   --k: 1;
 }

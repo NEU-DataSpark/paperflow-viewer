@@ -510,3 +510,16 @@ await test("a hypothesis page says the verdict must be judged again when a produ
   state.model.objects.find((o) => o.id === "H-001").data.lifecycle = "retired"
   assert.doesNotMatch(await hypothesisPage(), /This verdict no longer stands/)
 })
+
+await test("the verdicts page marks a verdict that cites a retired product and the retired evidence", async () => {
+  const state = await loadStudy(fixture())
+  const verdictsPage = async () => (await buildPages(state)).find((p) => p.id === "verdicts").body
+  const before = await verdictsPage()
+  assert.doesNotMatch(before, /no longer stand|judge again|pf-retired/)
+
+  state.model.objects.find((o) => o.id === "P-001").data.declared.status = "retired"
+  const after = await verdictsPage()
+  assert.match(after, /<div class="pf-note pf-note-danger"><strong>1 verdict no longer stands\.<\/strong> <a[^>]*data-id="H-001"[^>]*>H-001<\/a> cites a retired product\./)
+  assert.match(after, /pf-supported">supported<\/span> <span class="pf-badge pf-judge-again">judge again<\/span>/)
+  assert.match(after, /data-id="P-001"[^>]*>P-001<\/a> <span class="pf-badge pf-retired">retired<\/span>/)
+})
