@@ -8,6 +8,14 @@
     // Charts are drawn once, sharp enough to print.
     Chart.defaults.devicePixelRatio = 4
     Chart.defaults.animation = false
+    // Chart.js sizes a chart by the box it sees on screen, which the scaled sheet distorts: the charts are then too large and cut off, more so
+    // in a wider window. They are sized from the layout instead (see resizeCharts).
+    Chart.register({ id: "pfSheetSize", beforeInit: (chart) => void (chart.options.responsive = false) })
+  }
+
+  function resizeCharts() {
+    if (typeof Chart === "undefined") return
+    for (const chart of Object.values(Chart.instances)) chart.resize(chart.canvas.parentElement.clientWidth, chart.canvas.parentElement.clientHeight)
   }
 
   // How far the type may grow over the size the sheet was drawn with.
@@ -53,6 +61,7 @@
 
   function layout() {
     grow()
+    resizeCharts()
     mark()
     room()
     fit()
