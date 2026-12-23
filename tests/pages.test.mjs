@@ -236,15 +236,15 @@ await test("review comments and materials link into the study, and a pending rev
   assert.doesNotMatch(reviews, /AI reviewers/)
 })
 
-await test("a comment from an AI reviewer is marked as one, with the program that played it", async () => {
+await test("a comment from an AI reviewer is marked as one, with the program and model that played it", async () => {
   const study = fixture({ paper: true })
   writeFileSync(
     join(study.root, "papers", "demo-paper", "reviews", "V-002.yaml"),
-    "id: V-002\nschema_version: '1.0'\non: v1\nlabel: AI-skeptic\nreviewer: ai\nagent: claude\ngist: The claim is wider than the verdict.\nconcerns: [PS-3]\ndisposition: pending\n",
+    "id: V-002\nschema_version: '1.0'\non: v1\nlabel: claude-skeptic\nreviewer: ai\nagent: claude\nmodel: opus\neffort: high\ngist: The claim is wider than the verdict.\nconcerns: [PS-3]\ndisposition: pending\n",
   )
   const pages = new Map((await buildPages(await loadStudy(study))).map((p) => [p.id, p]))
   const reviews = pages.get("papers/demo-paper/reviews").body
-  assert.match(reviews, /AI-skeptic <span class="pf-badge pf-ai">ai<\/span> claude/)
+  assert.match(reviews, /claude-skeptic <span class="pf-badge pf-ai">ai<\/span> claude opus/)
   assert.match(reviews, /1 comment came from AI reviewers/)
   assert.match(reviews, /\| R1 \|/)
   assert.match(pages.get("papers/demo-paper/index").body, /2 comments, 2 pending, 1 from AI reviewers/)

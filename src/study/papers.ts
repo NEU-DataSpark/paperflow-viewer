@@ -109,6 +109,7 @@ async function readPaper(options: CliOptions, dir: string, root: string): Promis
           label: r.label,
           reviewer: r.reviewer === "ai" ? "ai" : "human",
           agent: r.agent === undefined ? undefined : String(r.agent),
+          model: r.model === undefined ? undefined : String(r.model),
           gist: String(r.gist ?? ""),
           concerns: strings(r.concerns),
           disposition: String(r.disposition ?? "pending"),

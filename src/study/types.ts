@@ -273,6 +273,8 @@ export interface PaperReview {
   reviewer: "human" | "ai"
   /** The program that played the AI reviewer, such as `claude`. */
   agent?: string
+  /** The model the AI reviewer ran on, when its own agent answered. */
+  model?: string
   gist: string
   concerns: string[]
   disposition: string

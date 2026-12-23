@@ -225,7 +225,7 @@ function reviewsPage(ctx: Context, paper: PaperModel, order: number): Page {
           paper.reviews.map((r) => [
             code(r.id),
             cell(r.on ?? "-"),
-            r.reviewer === "ai" ? `${cell(r.label ?? "-")} ${badge("ai")}${r.agent ? ` ${cell(r.agent)}` : ""}` : cell(r.label ?? "-"),
+            r.reviewer === "ai" ? `${cell(r.label ?? "-")} ${badge("ai")}${r.agent ? ` ${cell(r.model ? `${r.agent} ${r.model}` : r.agent)}` : ""}` : cell(r.label ?? "-"),
             cell(r.gist),
             refs(ctx, paper, r.concerns),
             badge(r.disposition),
