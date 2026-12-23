@@ -4,7 +4,7 @@ export default defineConfig({
   fmt: {
     semi: false,
     printWidth: 200,
-    ignorePatterns: ["**/*.md", "**/*.json", "**/*.yaml", "**/*.yml", "**/*.html", "pnpm-lock.yaml"],
+    ignorePatterns: ["**/*.md", "**/*.json", "**/*.yaml", "**/*.yml", "**/*.html", "pnpm-lock.yaml", "src/study/generated/**"],
   },
   lint: {
     jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],

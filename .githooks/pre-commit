@@ -1,0 +1,8 @@
+#!/bin/sh
+# Brings the copy of the Paperflow metamodel up to date when a Paperflow checkout sits next to this repository
+# (`../paperflow`, or PAPERFLOW_DIR), and adds it to the commit. Without the checkout it does nothing.
+# `pnpm install` turns the hook on (`prepare` sets core.hooksPath to .githooks).
+set -e
+cd "$(git rev-parse --show-toplevel)"
+node scripts/sync-metamodel.mjs
+git add src/study/generated/metamodel-shared.ts

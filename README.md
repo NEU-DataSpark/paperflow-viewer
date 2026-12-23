@@ -131,6 +131,8 @@ pnpm run typeset -- ../paperflow-demo/papers/associativity --out out   # PAPERFL
 
 The tests use a stand-in for the CLI, so they do not need Paperflow.
 
+Which field marks an object retired and which fields hold a reference come from the Paperflow metamodel. `src/study/generated/metamodel-shared.ts` is a copy of the file Paperflow generates from it. `pnpm install` turns on a pre-commit hook that copies it again from `../paperflow` (or `PAPERFLOW_DIR`) when that checkout exists; `pnpm run sync:metamodel` does the same by hand.
+
 ## License
 
 Apache License 2.0. See `LICENSE` and `NOTICE`.

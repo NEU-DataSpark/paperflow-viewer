@@ -9,6 +9,7 @@ import { checkText, gauge, observe, whereText, type Observation } from "../deriv
 import { dateState, localDate, timeline } from "../derive/schedule.ts"
 import { themeHue } from "../derive/theme.ts"
 import { cell, esc, formatValue, parseCsv } from "./format.ts"
+import { isRetired, linkTargets } from "./metamodel.ts"
 import { paperPages } from "./paper-pages.ts"
 import { insideStudy } from "./load.ts"
 import type {
@@ -70,7 +71,7 @@ function json(value: unknown): string {
 }
 
 /** The questions a product answers, as declared and as recorded in its envelope. */
-const answersOf = (p: Obj<ProductData>): string[] => [...new Set([...(p.data.declared?.answers ?? []), ...(p.data.envelope?.answers ?? [])])].sort()
+const answersOf = (p: Obj<ProductData>): string[] => linkTargets(p, "answers").sort()
 
 /** A Markdown table. A cell is already escaped by the caller (`cell`) or holds Markdown on purpose. */
 export function table(headers: readonly string[], rows: readonly (readonly string[])[]): string {
@@ -175,7 +176,7 @@ export class Context {
   /** The questions of a hypothesis that are still asked, by ID. */
   questionsOf(hypothesis: string): Obj<QuestionData>[] {
     return this.of<QuestionData>("question")
-      .filter((q) => q.data.hypothesis === hypothesis && q.data.status !== "retired")
+      .filter((q) => q.data.hypothesis === hypothesis && !isRetired(q))
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   }
 
@@ -305,7 +306,7 @@ function overview(ctx: Context): Page {
   const { model } = ctx
   const errors = model.issues.filter((i) => i.severity === "error")
   const warnings = model.issues.filter((i) => i.severity !== "error")
-  const hypotheses = ctx.of<HypothesisData>("hypothesis").filter((h) => h.data.lifecycle !== "retired")
+  const hypotheses = ctx.of<HypothesisData>("hypothesis").filter((h) => !isRetired(h))
   const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
   const out: string[] = []
@@ -1031,7 +1032,7 @@ async function productPage(ctx: Context, o: Obj<ProductData>): Promise<Page> {
 // --- Verdicts -------------------------------------------------------------------------------------------------------------------------------
 
 function verdictsPage(ctx: Context): Page {
-  const hypotheses = ctx.of<HypothesisData>("hypothesis").filter((h) => h.data.lifecycle !== "retired")
+  const hypotheses = ctx.of<HypothesisData>("hypothesis").filter((h) => !isRetired(h))
   const out: string[] = ["Each verdict is a record written by the actor named beside it. Paperflow does not compute or judge verdicts.", ""]
   out.push(
     table(
@@ -1141,7 +1142,7 @@ export async function productBlock(ctx: Context, block: { product: string; as?: 
 }
 
 async function reportPage(ctx: Context): Promise<Page> {
-  const sections = ctx.of<SectionData>("section").filter((s) => s.data.status !== "retired")
+  const sections = ctx.of<SectionData>("section").filter((s) => !isRetired(s))
   const hypotheses = ctx.of<HypothesisData>("hypothesis")
   const out: string[] = ["Every number is read from the cell of a product (hover it to see which). Every citation links to a source.", ""]
   if (sections.length === 0) out.push("_The report has no sections yet._", "")
@@ -1186,8 +1187,8 @@ async function presentationPage(ctx: Context): Promise<Page> {
   const { model } = ctx
   const figures: Context["figures"] = new Map()
   const byId = <T extends { id: string }>(objects: T[]) => [...objects].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-  const hypotheses = byId(ctx.of<HypothesisData>("hypothesis").filter((h) => h.data.lifecycle !== "retired"))
-  const sections = byId(ctx.of<SectionData>("section").filter((s) => s.data.status !== "retired"))
+  const hypotheses = byId(ctx.of<HypothesisData>("hypothesis").filter((h) => !isRetired(h)))
+  const sections = byId(ctx.of<SectionData>("section").filter((s) => !isRetired(s)))
   const products = byId(ctx.of<ProductData>("product"))
   const errors = model.issues.filter((i) => i.severity === "error").length
   const warnings = model.issues.length - errors

@@ -1,6 +1,9 @@
 // The shapes the viewer reads from `paperflow ... --json`. Only the fields the pages use are named; everything else is passed over.
 
-export type Kind = "source" | "hypothesis" | "question" | "dataset" | "rule" | "product" | "section"
+/** The kinds of object come from the Paperflow metamodel (see metamodel.ts). */
+import type { Kind } from "./generated/metamodel-shared.ts"
+
+export type { Kind }
 
 export interface Obj<T = Record<string, unknown>> {
   id: string

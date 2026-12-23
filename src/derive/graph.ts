@@ -1,3 +1,4 @@
+import { isRetired, linkTargets } from "../study/metamodel.ts"
 import type { DatasetData, HypothesisData, Issue, Obj, PaperModel, ProductData, QuestionData, SectionData, SourceData, StageEntry } from "../study/types.ts"
 
 // The nodes and edges of the study map, read from the records by the viewer. Nothing is written back to the study.
@@ -119,7 +120,7 @@ export function graphData(input: GraphInput): GraphData {
       gaps: gapsOf(o.id),
       href: input.href("source", o.id),
     })
-  const hypotheses = of<HypothesisData>("hypothesis").filter((o) => o.data.lifecycle !== "retired")
+  const hypotheses = of<HypothesisData>("hypothesis").filter((o) => !isRetired(o))
   for (const o of hypotheses) {
     const stage = stages.get(o.id)
     add({
@@ -135,8 +136,8 @@ export function graphData(input: GraphInput): GraphData {
     })
   }
   const products = of<ProductData>("product").filter((o) => (o.data.envelope?.kind ?? o.data.declared?.kind) !== "study-overview")
-  const answersOf = (p: Obj<ProductData>) => [...new Set([...(p.data.declared?.answers ?? []), ...(p.data.envelope?.answers ?? [])])].sort(cmp)
-  const questions = of<QuestionData>("question").filter((o) => o.data.status !== "retired")
+  const answersOf = (p: Obj<ProductData>) => linkTargets(p, "answers").sort(cmp)
+  const questions = of<QuestionData>("question").filter((o) => !isRetired(o))
   const questionIds = new Set(questions.map((q) => q.id))
   for (const o of questions) {
     const needs = [...(o.data.data_needs ?? [])].sort(cmp)
@@ -185,7 +186,7 @@ export function graphData(input: GraphInput): GraphData {
       href: input.href("product", o.id),
     })
   }
-  const sections = of<SectionData>("section").filter((o) => o.data.status !== "retired")
+  const sections = of<SectionData>("section").filter((o) => !isRetired(o))
   const verdictOf = new Map(hypotheses.map((h) => [h.id, h.data.verdict?.status ?? "untested"]))
   for (const o of sections) {
     const answers = [...new Set([...(o.data.answers ?? []), ...hypotheses.filter((h) => h.data.report_slot === o.id).map((h) => h.id)])].sort(cmp)
@@ -196,7 +197,7 @@ export function graphData(input: GraphInput): GraphData {
       .map(([status, n]) => `${n} ${status}`)
       .join(" · ")
     add({ id: o.id, column: "section", title: o.data.title, info: info || undefined, gaps: gapsOf(o.id), href: input.href("section", o.id) })
-    for (const p of new Set([...(o.data.uses ?? []), ...(o.data.blocks ?? []).flatMap((b) => (b.product ? [b.product] : []))])) link(p, o.id)
+    for (const p of linkTargets(o, "uses")) link(p, o.id)
   }
 
   for (const paper of input.papers ?? []) addPaper(paper)
