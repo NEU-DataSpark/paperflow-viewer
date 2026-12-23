@@ -624,6 +624,16 @@ async function hypothesisPage(ctx: Context, o: Obj<HypothesisData>): Promise<Pag
     out.push(`${badge(h.verdict.status)} judged by ${esc(h.verdict.judged_by ?? "unknown")}${h.verdict.judged_at ? ` on ${esc(h.verdict.judged_at)}` : ""}`, "")
     if (h.verdict.reasons) out.push(`> ${esc(h.verdict.reasons)}`, "")
     out.push(`Evidence: ${ctx.links(linkTargets(o, "evidence"))}`, "")
+    const retired = retiredEvidence(ctx, o)
+    if (retired.length > 0)
+      out.push(
+        note(
+          "danger",
+          "This verdict no longer stands.",
+          `It cites ${ctx.links(retired)}, which ${retired.length === 1 ? "is" : "are"} retired. Judge the hypothesis again on products that are not retired (<code>E-EVIDENCE-RETIRED</code>).`,
+        ),
+        "",
+      )
   } else out.push(`${badge("untested")} No verdict is recorded.`, "")
 
   out.push("## Questions", "")
@@ -1034,6 +1044,15 @@ async function productPage(ctx: Context, o: Obj<ProductData>): Promise<Page> {
       "",
     )
   return { id: pageId("product", o.id), title: `${o.id} ${title}`, label: `${o.id} ${clip(title, 60)}`, order: 0, body: out.join("\n") }
+}
+
+/** The retired products an active hypothesis's verdict cites as evidence. Paperflow reports each as `E-EVIDENCE-RETIRED`: the verdict must be judged again. */
+function retiredEvidence(ctx: Context, h: Obj<HypothesisData>): string[] {
+  if (isRetired(h)) return []
+  return linkTargets(h, "evidence").filter((id) => {
+    const product = ctx.byId.get(id)
+    return product?.kind === "product" && isRetired(product)
+  })
 }
 
 /** The verdicts of active hypotheses that cite the product as evidence: the judgments that rest on it. */

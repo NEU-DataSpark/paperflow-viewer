@@ -495,3 +495,18 @@ await test("a product no verdict cites says so", async () => {
   state.model.objects.find((o) => o.id === "H-001").data.verdict.evidence = []
   assert.match((await buildPages(state)).find((p) => p.id === "products/p-001").body, /## Cited by verdicts\n\nNo recorded verdict cites this product as evidence\./)
 })
+
+await test("a hypothesis page says the verdict must be judged again when a product it cites is retired", async () => {
+  const state = await loadStudy(fixture())
+  const hypothesisPage = async () => (await buildPages(state)).find((p) => p.id === "hypotheses/h-001").body
+  assert.doesNotMatch(await hypothesisPage(), /This verdict no longer stands/)
+
+  state.model.objects.find((o) => o.id === "P-001").data.declared.status = "retired"
+  assert.match(
+    await hypothesisPage(),
+    /<div class="pf-note pf-note-danger"><strong>This verdict no longer stands\.<\/strong> It cites <a[^>]*data-id="P-001"[^>]*>P-001<\/a>, which is retired\.[^<]*<code>E-EVIDENCE-RETIRED<\/code>/,
+  )
+
+  state.model.objects.find((o) => o.id === "H-001").data.lifecycle = "retired"
+  assert.doesNotMatch(await hypothesisPage(), /This verdict no longer stands/)
+})
