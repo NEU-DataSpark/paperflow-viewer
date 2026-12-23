@@ -1,5 +1,5 @@
 {
-  "name": "@neu-dataspark/paperflow-viewer",
+  "name": "@paperflow-org/paperflow-viewer",
   "version": "0.0.1",
   "private": true,
   "description": "Starlight site that shows a Paperflow study mounted into a container and follows it while it changes",
