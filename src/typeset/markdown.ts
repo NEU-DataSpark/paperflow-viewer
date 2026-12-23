@@ -27,7 +27,8 @@ function raw(code: string, block = false, lang = ""): string {
   return fence.length > 1 || code.startsWith("`") || code.endsWith("`") ? `#raw(${str(code)})` : `${fence}${code}${fence}`
 }
 
-const MARKER = /\{\{cite:([^}\s]+)\}\}|\{\{cell:([^}\s]+)\}\}|\{\{literal:\s*([^}]*)\}\}/g
+// The same shapes Paperflow reads: the row key and the column of a cell may hold spaces.
+const MARKER = /\{\{cite:([^}\s]+)\}\}|\{\{cell:([^#}\s]+#[^@}]*@[^}]+)\}\}|\{\{literal:\s*([^}]*)\}\}/g
 
 /** Inline Markdown as Typst: escapes the text, keeps strong, emphasis, code spans and links, and resolves the markers. */
 export function inline(text: string, markers: Markers, notes: string[] = []): string {
@@ -44,6 +45,8 @@ export function inline(text: string, markers: Markers, notes: string[] = []): st
       i += whole.length
       continue
     }
+    const unread = /^\{\{(?:cite|cell|literal):[^{}]*\}{0,2}/.exec(rest)
+    if (unread) notes.push(`\`${unread[0]}\` is not a marker that can be read; it is printed as written.`)
     const code = /^(`+)([\s\S]*?[^`])\1(?!`)/.exec(rest)
     if (code) {
       const body = code[2]!
@@ -154,7 +157,7 @@ export function blocks(markdown: string, markers: Markers, notes: string[] = [],
         l
           .trim()
           .replace(/^\||\|$/g, "")
-          .split(/(?<!\\)\|/)
+          .split(/(?<!\\)\|(?![^{}]*\}\})/) // a `|` inside a marker is part of a row key, not a column break
           .map((c) => c.trim().replace(/\\\|/g, "|"))
       rows.push(split(line))
       i += 2

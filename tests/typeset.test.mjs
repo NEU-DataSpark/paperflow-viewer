@@ -25,6 +25,32 @@ test("inline keeps strong, emphasis, code and links, and resolves markers", () =
   assert.equal(inline("\\*not emphasis\\*", markers), "\\*not emphasis\\*")
 })
 
+test("inline resolves a cell whose row key has spaces, as Paperflow reads it", () => {
+  const notes = []
+  assert.equal(inline("{{cell:s:P-001#chunked b16|2.0@wer}}", markers, notes), escapeText("<s:P-001#chunked b16|2.0@wer>"))
+  assert.equal(inline("{{cell:P-006#D-013 d0143|2.0|4@prep_saved}}", markers, notes), escapeText("<P-006#D-013 d0143|2.0|4@prep_saved>"))
+  assert.deepEqual(notes, [])
+})
+
+test("a pipe table keeps a marker with a `|` in its row key in one cell", () => {
+  const notes = []
+  const typ = blocks("| A | B |\n|---|---|\n| {{cell:P-001#a b|2.0@n}} | x |", markers, notes)
+  assert.ok(typ.includes(`[${escapeText("<P-001#a b|2.0@n>")}], [x]`), typ)
+  assert.deepEqual(notes, [])
+})
+
+test("inline notes a marker it cannot read and prints it as written", () => {
+  const notes = []
+  assert.equal(inline("n is {{cell:P-001@n}} here", markers, notes), escapeText("n is {{cell:P-001@n}} here"))
+  inline("{{cite:S 001}} and {{cell:P-001#k@n}", markers, notes)
+  assert.equal(notes.length, 3)
+  assert.match(notes[0], /\{\{cell:P-001@n\}\}/)
+  // A marker shown as code is meant to be read as text.
+  const quiet = []
+  inline("write `{{cell:P-001@n}}` like this", markers, quiet)
+  assert.deepEqual(quiet, [])
+})
+
 test("inline reports text it cannot typeset as written", () => {
   const notes = []
   assert.equal(inline("costs $5 ![a plot](plot.png)", markers, notes), "costs \\$5 a plot")
