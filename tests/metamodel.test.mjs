@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 
 import { KINDS } from "../src/study/generated/metamodel-shared.ts"
-import { isRetired, linkTargets } from "../src/study/metamodel.ts"
+import { isRetired, linkRefs, linkTargets, refText } from "../src/study/metamodel.ts"
 
 test("the copy of the metamodel imports nothing, so it works without a Paperflow checkout", () => {
   const text = readFileSync(new URL("../src/study/generated/metamodel-shared.ts", import.meta.url), "utf8")
@@ -27,4 +27,14 @@ test("a reference is read from every field that holds it, once, in order", () =>
   assert.deepEqual(linkTargets(section, "uses"), ["P-001", "P-002"])
   assert.deepEqual(linkTargets({ id: "R-2", kind: "section", file: "", data: {} }, "uses"), [])
   assert.throws(() => linkTargets(section, "basis"), /no 'basis' reference for section/)
+})
+
+test("a versioned reference keeps its version, whether written `name@3` or in a field beside the name", () => {
+  const product = (declared, envelope) => ({ id: "P-001", kind: "product", file: "", data: { declared: { rules: declared }, envelope: { rules: envelope } } })
+  assert.deepEqual(linkRefs(product(["r@2"], [{ name: "r", version: 2 }]), "rules"), [{ id: "r", version: "2" }])
+  assert.deepEqual(linkRefs(product(["r@3"], [{ name: "r", version: 2 }]), "rules").map(refText), ["r@3", "r@2"])
+  assert.deepEqual(linkRefs(product([], [{ name: "q", version: 1 }, { name: "s" }]), "rules").map(refText), ["q@1", "s"])
+  assert.deepEqual(linkTargets(product(["r@3"], [{ name: "r", version: 2 }]), "rules"), ["r"])
+  const dataset = { id: "D-001", kind: "dataset", file: "", data: { derive: { rules: ["equality@2", "plain"] } } }
+  assert.deepEqual(linkRefs(dataset, "derive-rules"), [{ id: "equality", version: "2" }, { id: "plain" }])
 })

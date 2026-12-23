@@ -1,4 +1,4 @@
-import { isRetired, linkTargets } from "../study/metamodel.ts"
+import { isRetired, linkRefs, linkTargets, refText } from "../study/metamodel.ts"
 import type { DatasetData, HypothesisData, Issue, Obj, PaperModel, ProductData, QuestionData, SectionData, SourceData, StageEntry } from "../study/types.ts"
 
 // The nodes and edges of the study map, read from the records by the viewer. Nothing is written back to the study.
@@ -159,15 +159,17 @@ export function graphData(input: GraphInput): GraphData {
     })
   }
   const datasets = of<DatasetData>("dataset")
-  for (const o of datasets)
+  for (const o of datasets) {
+    const rules = linkRefs(o, "derive-rules").map(refText)
     add({
       id: o.id,
       column: "dataset",
       title: o.data.title,
-      info: o.data.derive?.rules?.length ? `rules ${o.data.derive.rules.join(", ")}` : undefined,
+      info: rules.length > 0 ? `rules ${rules.join(", ")}` : undefined,
       gaps: gapsOf(o.id),
       href: input.href("dataset", o.id),
     })
+  }
   for (const o of products) {
     const e = o.data.envelope
     const answers = answersOf(o)
@@ -276,7 +278,7 @@ export function graphData(input: GraphInput): GraphData {
   }
   for (const h of hypotheses) {
     for (const s of linkTargets(h, "basis")) link(s, h.id)
-    for (const q of h.data.decision_rule?.questions ?? []) if (questionIds.has(q)) link(h.id, q)
+    for (const q of linkTargets(h, "rule-question")) if (questionIds.has(q)) link(h.id, q)
   }
   for (const q of questions) {
     for (const h of linkTargets(q, "question-of")) link(h, q.id)

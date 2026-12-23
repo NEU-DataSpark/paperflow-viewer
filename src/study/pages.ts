@@ -9,7 +9,7 @@ import { checkText, gauge, observe, whereText, type Observation } from "../deriv
 import { dateState, localDate, timeline } from "../derive/schedule.ts"
 import { themeHue } from "../derive/theme.ts"
 import { cell, esc, formatValue, parseCsv } from "./format.ts"
-import { isRetired, linkTargets } from "./metamodel.ts"
+import { isRetired, linkRefs, linkTargets, type Ref } from "./metamodel.ts"
 import { paperPages } from "./paper-pages.ts"
 import { insideStudy } from "./load.ts"
 import type {
@@ -139,6 +139,11 @@ export class Context {
 
   links(ids: readonly string[] | undefined): string {
     return ids && ids.length > 0 ? ids.map((id) => this.link(id)).join(", ") : "-"
+  }
+
+  /** Links to the targets of a versioned reference, each with the version it names: `r@2`. */
+  refs(refs: readonly Ref[]): string {
+    return refs.length > 0 ? refs.map((r) => `${this.link(r.id)}${r.version === undefined ? "" : `@${esc(r.version)}`}`).join(", ") : "-"
   }
 
   async read(relative: string): Promise<string | undefined> {
@@ -671,12 +676,13 @@ async function hypothesisPage(ctx: Context, o: Obj<HypothesisData>): Promise<Pag
 function questionPage(ctx: Context, o: Obj<QuestionData>): Page {
   const q = o.data
   const out: string[] = []
-  const hypothesis = q.hypothesis ? (ctx.byId.get(q.hypothesis) as Obj<HypothesisData> | undefined) : undefined
+  const parent = linkTargets(o, "question-of")[0]
+  const hypothesis = parent ? (ctx.byId.get(parent) as Obj<HypothesisData> | undefined) : undefined
   out.push(
     recordHead(ctx, "question", o.id, {
       badges: [badge(q.status ?? "active")],
       facts: [
-        ["Part of", q.hypothesis ? `${ctx.link(q.hypothesis)} ${hypothesis ? badge(hypothesis.data.verdict?.status ?? "untested") : ""}` : undefined],
+        ["Part of", parent ? `${ctx.link(parent)} ${hypothesis ? badge(hypothesis.data.verdict?.status ?? "untested") : ""}` : undefined],
         ["Drafted by", q.drafted_by ? `${esc(q.drafted_by)}${q.drafted_at ? ` on ${esc(q.drafted_at)}` : ""}` : undefined],
         ["Superseded by", q.superseded_by ? ctx.link(q.superseded_by) : undefined],
       ],
@@ -686,14 +692,14 @@ function questionPage(ctx: Context, o: Obj<QuestionData>): Page {
   if (q.question) out.push(`**${esc(q.question)}**`, "")
   if (q.approach) out.push(`**Approach.** ${esc(q.approach)}`, "")
 
-  const siblings = q.hypothesis ? ctx.questionsOf(q.hypothesis).filter((x) => x.id !== o.id) : []
+  const siblings = parent ? ctx.questionsOf(parent).filter((x) => x.id !== o.id) : []
   const products = ctx.answeredBy(o.id)
   out.push("## Where it sits", "")
   out.push(
     table(
       ["Relation", "Objects"],
       [
-        ["Part of hypothesis", q.hypothesis ? `${ctx.link(q.hypothesis)} ${cell(hypothesis?.data.title ?? "")}` : "-"],
+        ["Part of hypothesis", parent ? `${ctx.link(parent)} ${cell(hypothesis?.data.title ?? "")}` : "-"],
         ["Verdict of the hypothesis", hypothesis ? badge(hypothesis.data.verdict?.status ?? "untested") : "-"],
         ["Other questions of it", ctx.links(siblings.map((x) => x.id))],
         ["Needs data", ctx.links(linkTargets(o, "data_needs"))],
@@ -798,7 +804,7 @@ async function datasetPage(ctx: Context, o: Obj<DatasetData>): Promise<Page> {
         ["Raw data", cell(d.raw ? `${d.raw.storage ?? "git"}${d.raw.readonly ? ", read-only" : ""}${d.raw.uri ? `, ${d.raw.uri}` : ""}` : "-")],
         ["Collect with", d.method?.collect ? code(d.method.collect) : "-"],
         ["Derived with", d.derive?.command ? code(d.derive.command) : "-"],
-        ["Rules", cell(list(d.derive?.rules))],
+        ["Rules", ctx.refs(linkRefs(o, "derive-rules"))],
       ],
     ),
     "",
@@ -851,7 +857,7 @@ function rulePage(ctx: Context, o: Obj<RuleData>): Page {
   const r = o.data
   const usedBy = ctx
     .of<ProductData>("product")
-    .filter((p) => (p.data.declared?.rules ?? []).some((x) => x.split("@")[0] === o.id))
+    .filter((p) => linkTargets(p, "rules").includes(o.id))
     .map((p) => p.id)
   const out: string[] = [
     recordHead(ctx, "rule", o.id, {
@@ -1007,9 +1013,9 @@ async function productPage(ctx: Context, o: Obj<ProductData>): Promise<Page> {
       ["Relation", "Objects"],
       [
         ["Answers", ctx.links(answers)],
-        ["Built from", ctx.links(declared?.inputs ?? e?.inputs?.map((i) => i.ref))],
-        ["Rules", cell(list(declared?.rules ?? e?.rules?.map((r) => `${r.name}@${r.version}`)))],
-        ["Tests", ctx.links(declared?.tests ?? e?.tests)],
+        ["Built from", ctx.links(linkTargets(o, "inputs"))],
+        ["Rules", ctx.refs(linkRefs(o, "rules"))],
+        ["Tests", ctx.links(linkTargets(o, "tests"))],
         ["Code", e?.code?.path ? `${code(e.code.path)}${e.code.commit ? ` at ${code(e.code.commit.slice(0, 10))}` : ""}` : "-"],
       ],
     ),
@@ -1262,7 +1268,7 @@ async function presentationPage(ctx: Context): Promise<Page> {
         cell(d.data.status ?? "-"),
         ctx.links(ctx.neededBy(d.id).map((q) => q.id)),
         ctx.links(linkTargets(d, "derived_from")),
-        cell(list(d.data.derive?.rules)),
+        ctx.refs(linkRefs(d, "derive-rules")),
       ]),
     ),
     "",
@@ -1276,9 +1282,9 @@ async function presentationPage(ctx: Context): Promise<Page> {
         `${ctx.link(p.id)} ${cell(p.data.envelope?.title ?? "")}`,
         cell(p.data.envelope?.kind ?? p.data.declared?.kind ?? "-"),
         `${badge(p.data.envelope?.status ?? p.data.declared?.status ?? "not_computed")}${ctx.staleReason(p.id) ? ` ${badge("stale")}` : ""}`,
-        ctx.links(p.data.declared?.inputs ?? p.data.envelope?.inputs?.map((i) => i.ref)),
+        ctx.links(linkTargets(p, "inputs")),
         ctx.links(answersOf(p)),
-        ctx.links(p.data.declared?.tests ?? p.data.envelope?.tests),
+        ctx.links(linkTargets(p, "tests")),
       ]),
     ),
     "",
@@ -1288,11 +1294,7 @@ async function presentationPage(ctx: Context): Promise<Page> {
     "",
     table(
       ["Rule", "Version", "Used by"],
-      byId(ctx.of<RuleData>("rule")).map((r) => [
-        ctx.link(r.id),
-        cell(String(r.data.version ?? "?")),
-        ctx.links(products.filter((p) => (p.data.declared?.rules ?? []).some((x) => x.split("@")[0] === r.id)).map((p) => p.id)),
-      ]),
+      byId(ctx.of<RuleData>("rule")).map((r) => [ctx.link(r.id), cell(String(r.data.version ?? "?")), ctx.links(products.filter((p) => linkTargets(p, "rules").includes(r.id)).map((p) => p.id))]),
     ),
     "",
   )
@@ -1322,7 +1324,7 @@ async function presentationPage(ctx: Context): Promise<Page> {
       sections.map((s) => [
         `${ctx.link(s.id)} ${cell(s.data.title)}`,
         ctx.links(linkTargets(s, "answers")),
-        ctx.links(s.data.uses),
+        ctx.links(linkTargets(s, "uses")),
         written(s) ? cell([s.data.written_by, s.data.written_at].filter(Boolean).join(", ") || "yes") : "not yet",
       ]),
     ),
