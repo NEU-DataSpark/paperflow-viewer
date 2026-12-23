@@ -77,7 +77,7 @@ echo "== building $tag with $runtime (viewer $viewer_rev, paperflow $paperflow_r
 "$runtime" build \
   --build-context "paperflow-src=$stage" \
   --label "org.opencontainers.image.revision=$viewer_rev" \
-  --label "io.github.neu-dataspark.paperflow.revision=$paperflow_rev" \
+  --label "io.github.paperflow-org.paperflow.revision=$paperflow_rev" \
   -t "$tag" \
   "$here"
 

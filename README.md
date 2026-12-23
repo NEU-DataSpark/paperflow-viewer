@@ -1,6 +1,6 @@
 # Paperflow Viewer
 
-Paperflow Viewer is a Docker container that attaches to a [Paperflow](https://github.com/NEU-DataSpark/paperflow) study and shows it as a documentation site, so the study can be read in a browser without setting anything up. It is built with [Astro](https://astro.build) and [Starlight](https://starlight.astro.build).
+Paperflow Viewer is a Docker container that attaches to a [Paperflow](https://github.com/paperflow-org/paperflow) study and shows it as a documentation site, so the study can be read in a browser without setting anything up. It is built with [Astro](https://astro.build) and [Starlight](https://starlight.astro.build).
 
 The site follows the study. While it runs, it watches the attached folder with the Vite file watcher, reads the study again after a change, and the open page reloads. A hypothesis, dataset or product that is added, edited or removed shows up in the menu and on its page without a restart. The viewer arranges what the study records and judges nothing; every number comes from a product, and each page says where its content was read from.
 
@@ -72,11 +72,11 @@ The study keeps only records: sources, hypotheses, questions, data, products, th
 
 ## Use
 
-The image is published to GitHub Container Registry as `ghcr.io/neu-dataspark/paperflow-viewer` (`edge` follows `main`, version tags `vX.Y.Z` give `X.Y.Z`, `X.Y` and `latest`).
+The image is published to GitHub Container Registry as `ghcr.io/paperflow-org/paperflow-viewer` (`edge` follows `main`, version tags `vX.Y.Z` give `X.Y.Z`, `X.Y` and `latest`).
 
 ```bash
 # Serve the site on http://localhost:8080 and follow changes in the study
-docker run --rm -p 8080:8080 -v /path/to/study:/study:ro ghcr.io/neu-dataspark/paperflow-viewer:edge
+docker run --rm -p 8080:8080 -v /path/to/study:/study:ro ghcr.io/paperflow-org/paperflow-viewer:edge
 ```
 
 With the Paperflow CLI installed, `paperflow viewer [study-dir]` does the same in a throwaway Docker or Podman container: it pulls the image when it is missing, refreshes it when the last pull is more than a day old, and deletes the container (not the image) when you stop it. `paperflow viewer update`, `remove` and `status` manage the image. When the study names a shared team file (`team:` in `STUDY.yaml`), `paperflow viewer` also mounts that file read-only, at the path the CLI resolves from `/study` (for example `/team/TEAM.yaml`), so the Team and Schedule pages can read it. A plain `docker run` must mount it the same way, for example `-v /path/to/team:/team:ro`.

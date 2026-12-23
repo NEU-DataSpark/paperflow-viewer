@@ -43,7 +43,7 @@ Fixed constraints (from `AGENTS.md`):
 - The Viewer must not change what the study says: it arranges what the records say and never computes a product or judges a verdict. A drawing shows recorded values as they are; one test of a rule may be read against its product for display, but tests are never combined into a verdict.
 - Graphs, charts, gauges and popovers are drawn in the Viewer and never written back to the study.
 - A missing, empty or broken study is a state the site must show, not a crash. The container may start before a study is attached.
-- Changes to a command's output belong in `NEU-DataSpark/paperflow`, not here.
+- Changes to a command's output belong in `paperflow-org/paperflow`, not here.
 
 Terminology: study, source, hypothesis, dataset, rule, product, verdict, report section, paper, paper section, snapshot, review comment; hypothesis stage (rule, data, products, verdict, report, done), "next skill".
 
@@ -53,7 +53,7 @@ Undecided:
 - The exact set of per-node blocker and gap signals; they are limited to what the Paperflow records and CLI can report.
 
 ## Brand Commitments
-Name: Paperflow Viewer, part of the NEU-DataSpark Paperflow family. Voice (confirmed): a practical tool for researchers and readers. It is deliberately not styled as a solemn scientific publication.
+Name: Paperflow Viewer, part of the Paperflow family. Voice (confirmed): a practical tool for researchers and readers. It is deliberately not styled as a solemn scientific publication.
 
 ## Evidence on Hand
 - A demo study to attach: `repos/paperflow-demo`, and `repos/paperflow-demo-asr-compressed-audio`.

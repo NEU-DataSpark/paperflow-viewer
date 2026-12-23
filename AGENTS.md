@@ -1,12 +1,12 @@
 # Paperflow Viewer: agent guide
 
-For people, see `README.md`. This repository is a child repository of the NEU-DataSpark monorepo (`repos/paperflow-viewer`): commit inside it, never in the root repository. Commit on `main` and `git push origin main`; the NAS relays `main` to GitHub through `.gitea/workflows/sync-main.yml`. Never push to the `github` remote yourself.
+For people, see `README.md`. This repository is a child repository of paperflow-mono (`repos/paperflow-viewer`): commit inside it, never in the root repository. Commit on `main` and `git push origin main`; the NAS relays `main` to GitHub through `.gitea/workflows/sync-main.yml`. Never push to the `github` remote yourself.
 
 Everything in this repository is in English: docs, code, comments and commit messages.
 
 ## What it is
 
-A Docker image that attaches to a Paperflow study (mounted at `/study`) and serves it as an Astro and Starlight site. In `serve` mode it runs the Astro dev server and follows the study: the content loader watches the folder through the Vite watcher and reads the study again after a change. The viewer must not change what the study says: it arranges what the records say and never computes a product or judges a verdict. It does draw: the study map, charts, decision-rule gauges and popovers are made here from the records and never written back to the study. A drawing shows recorded values as they are; one test of a rule may be read against its product for display, but tests are never combined into a verdict. A change to a command's output belongs in `NEU-DataSpark/paperflow`.
+A Docker image that attaches to a Paperflow study (mounted at `/study`) and serves it as an Astro and Starlight site. In `serve` mode it runs the Astro dev server and follows the study: the content loader watches the folder through the Vite watcher and reads the study again after a change. The viewer must not change what the study says: it arranges what the records say and never computes a product or judges a verdict. It does draw: the study map, charts, decision-rule gauges and popovers are made here from the records and never written back to the study. A drawing shows recorded values as they are; one test of a rule may be read against its product for display, but tests are never combined into a verdict. A change to a command's output belongs in `paperflow-org/paperflow`.
 
 ## Layout
 

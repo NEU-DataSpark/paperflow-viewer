@@ -10,7 +10,7 @@ ARG NODE_VERSION=24
 # --- The Paperflow source, taken from its repository rather than npm, so the image can follow an unreleased commit. Pin PAPERFLOW_REF to a tag or a commit for a reproducible image.
 # scripts/install-local.sh replaces this stage with a local checkout: `--build-context paperflow-src=<dir>`, where <dir>/paperflow holds the source.
 FROM node:${NODE_VERSION}-slim AS paperflow-src
-ARG PAPERFLOW_REPO=https://github.com/NEU-DataSpark/paperflow.git
+ARG PAPERFLOW_REPO=https://github.com/paperflow-org/paperflow.git
 ARG PAPERFLOW_REF=main
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /paperflow
