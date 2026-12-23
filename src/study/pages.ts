@@ -1006,6 +1006,7 @@ async function productPage(ctx: Context, o: Obj<ProductData>): Promise<Page> {
       "",
     )
   }
+  out.push(...citedByVerdicts(ctx, o))
   if (hasData) out.push("## Data", "", "Every recorded row. Select a column header to sort.", "", await productTable(ctx, o, 100), "")
   out.push("## Lineage", "")
   out.push(
@@ -1033,6 +1034,25 @@ async function productPage(ctx: Context, o: Obj<ProductData>): Promise<Page> {
       "",
     )
   return { id: pageId("product", o.id), title: `${o.id} ${title}`, label: `${o.id} ${clip(title, 60)}`, order: 0, body: out.join("\n") }
+}
+
+/** The verdicts of active hypotheses that cite the product as evidence: the judgments that rest on it. */
+function citedByVerdicts(ctx: Context, o: Obj<ProductData>): string[] {
+  const citing = ctx.of<HypothesisData>("hypothesis").filter((h) => !isRetired(h) && h.data.verdict && linkTargets(h, "evidence").includes(o.id))
+  const out = ["## Cited by verdicts", ""]
+  if (citing.length === 0) return [...out, "No recorded verdict cites this product as evidence.", ""]
+  if (isRetired(o)) out.push("This product is retired, so the verdicts below no longer stand: each hypothesis must be judged again (`E-EVIDENCE-RETIRED`).", "")
+  out.push(
+    table(
+      ["Hypothesis", "Verdict", "Judged"],
+      citing.map((h) => {
+        const v = h.data.verdict
+        return [`${ctx.link(h.id)} ${cell(h.data.title)}`, badge(v?.status), cell(`${v?.judged_by ?? "-"}${v?.judged_at ? `, ${v.judged_at}` : ""}`)]
+      }),
+    ),
+    "",
+  )
+  return out
 }
 
 // --- Verdicts -------------------------------------------------------------------------------------------------------------------------------

@@ -477,3 +477,21 @@ await test("the overview links to the list of each kind of record with its count
   assert.match(body, /<a class="pf-index-item" data-kind="hypothesis" href="\/hypotheses\/"><span class="pf-index-n">\d+<\/span> hypothes[ie]s<\/a>/)
   assert.match(body, /<a class="pf-index-item" data-kind="section" href="\/report\/">/)
 })
+
+await test("a product page lists the verdicts that cite it, and says they must be judged again once it is retired", async () => {
+  const state = await loadStudy(fixture())
+  const productPage = async () => (await buildPages(state)).find((p) => p.id === "products/p-001").body
+  const cited = await productPage()
+  assert.match(cited, /## Cited by verdicts[\s\S]*data-id="H-001"[\s\S]*pf-supported/)
+  assert.doesNotMatch(cited, /E-EVIDENCE-RETIRED/)
+
+  const product = state.model.objects.find((o) => o.id === "P-001")
+  product.data.declared.status = "retired"
+  assert.match(await productPage(), /This product is retired, so the verdicts below no longer stand[\s\S]*E-EVIDENCE-RETIRED[\s\S]*data-id="H-001"/)
+})
+
+await test("a product no verdict cites says so", async () => {
+  const state = await loadStudy(fixture())
+  state.model.objects.find((o) => o.id === "H-001").data.verdict.evidence = []
+  assert.match((await buildPages(state)).find((p) => p.id === "products/p-001").body, /## Cited by verdicts\n\nNo recorded verdict cites this product as evidence\./)
+})
