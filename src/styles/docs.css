@@ -785,6 +785,17 @@ header.header {
 .pf-print:focus-visible {
   border-color: var(--sl-color-accent);
 }
+.pf-pdf-actions {
+  font-size: var(--sl-text-sm);
+}
+.pf-pdf iframe {
+  display: block;
+  width: 100%;
+  height: 80vh;
+  min-height: 24rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.5rem;
+}
 .pf-cite-n {
   font-family: inherit;
 }

@@ -49,6 +49,8 @@ export interface Page {
   layout?: "reading"
   /** The overview page of a poster carries the poster, for its sheet: a page of its own that the site around it is not part of. */
   poster?: PosterModel
+  /** The overview page of a paper carries its PDF, for the route that serves it (src/pages/papers/[paper]/paper.pdf.ts). */
+  pdf?: { slug: string; file: string }
 }
 
 /** The sections of the sidebar, in order, and the folder each one lives in. */

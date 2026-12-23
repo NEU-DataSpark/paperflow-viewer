@@ -129,6 +129,33 @@ async function sectionPage(ctx: Context, paper: PaperModel, s: PaperSection, ord
   return { id: path(paper, s.id), title: `${s.id} ${s.title}`, label: `${s.id} ${clip(s.title, 60)}`, order, body: out.join("\n") }
 }
 
+/** Where the PDF of a paper is served. The query changes with the document, so a browser does not show the one it has kept. */
+const pdfUrl = (ctx: Context, paper: PaperModel, version: string) => `${ctx.url("")}${path(paper)}/paper.pdf?v=${version}`
+
+/** The typeset PDF on the overview: a preview and a download, or why there is none. */
+function pdfSection(ctx: Context, paper: PaperModel): string[] {
+  const { pdf } = paper
+  if (!pdf) return []
+  if ("reason" in pdf)
+    return [
+      "## PDF",
+      "",
+      note("note", "No PDF yet.", `${esc(pdf.reason).replace(/\n/g, "<br>")}<br>The <a href="${ctx.url(path(paper, "read"))}">full text</a> can be printed or saved as PDF from the browser.`),
+      "",
+    ]
+  const url = pdfUrl(ctx, paper, pdf.version)
+  return [
+    "## PDF",
+    "",
+    // One line of HTML each, so the Markdown processor leaves them alone.
+    `<p class="pf-pdf-actions not-content"><a href="${url}" download="${paper.slug}.pdf">Download the PDF</a> · <a href="${url}" target="_blank" rel="noopener">Open in a new tab</a> · typeset from snapshot ${esc(paper.snapshot ?? "")}</p>`,
+    "",
+    `<div class="pf-pdf not-content"><iframe src="${url}#view=FitH&navpanes=0" title="PDF of ${esc(paper.title)}" loading="lazy"></iframe></div>`,
+    "",
+    ...(pdf.notes.length > 0 ? [note("caution", "Typesetting notes.", pdf.notes.map(esc).join("<br>")), ""] : []),
+  ]
+}
+
 // --- The paper -------------------------------------------------------------------------------------------------------------------------------
 
 function paperPage(ctx: Context, paper: PaperModel): Page {
@@ -143,6 +170,7 @@ function paperPage(ctx: Context, paper: PaperModel): Page {
     "",
   )
   if (paper.claim) out.push("## Main claim", "", `> ${esc(paper.claim)}`, "")
+  out.push(...pdfSection(ctx, paper))
 
   out.push("## Studies it draws on", "", "A reference in the paper is `alias:ID`. Only the attached study can be followed from here.", "")
   out.push(
@@ -207,7 +235,15 @@ function paperPage(ctx: Context, paper: PaperModel): Page {
       "",
     )
   }
-  return { id: `${path(paper)}/index`, title: paper.title, label: "Overview", description: paper.claim, order: 0, body: out.join("\n") }
+  return {
+    id: `${path(paper)}/index`,
+    title: paper.title,
+    label: "Overview",
+    description: paper.claim,
+    order: 0,
+    body: out.join("\n"),
+    pdf: paper.pdf && "file" in paper.pdf ? { slug: paper.slug, file: paper.pdf.file } : undefined,
+  }
 }
 
 /** How many comments came from AI reviewers (a battle test before the real review), and how many of those are still pending. */
@@ -409,7 +445,7 @@ async function readPage(ctx: Context, paper: PaperModel, order: number): Promise
   ].filter(Boolean)
   const out: string[] = [
     // One line of HTML, so the Markdown processor leaves it alone. The print button is wired in public/viewer.js.
-    `<div class="pf-paper-head not-content"><p class="pf-paper-meta">${meta.join(" · ")}</p>${paper.claim ? `<p class="pf-paper-claim pf-noprint"><strong>Main claim.</strong> ${esc(paper.claim)}</p>` : ""}<p class="pf-paper-actions pf-noprint"><button type="button" class="pf-print" data-print>Print or save as PDF</button> <a href="${ctx.url(path(paper))}">Overview</a> · <a href="${ctx.url(path(paper, "reviews"))}">Reviews</a></p></div>`,
+    `<div class="pf-paper-head not-content"><p class="pf-paper-meta">${meta.join(" · ")}</p>${paper.claim ? `<p class="pf-paper-claim pf-noprint"><strong>Main claim.</strong> ${esc(paper.claim)}</p>` : ""}<p class="pf-paper-actions pf-noprint"><button type="button" class="pf-print" data-print>Print or save as PDF</button> ${paper.pdf && "file" in paper.pdf ? `<a href="${pdfUrl(ctx, paper, paper.pdf.version)}" download="${paper.slug}.pdf">Download the typeset PDF</a> · ` : ""}<a href="${ctx.url(path(paper))}">Overview</a> · <a href="${ctx.url(path(paper, "reviews"))}">Reviews</a></p></div>`,
     "",
   ]
   if (errors > 0 || changed > 0 || paper.sections.some((s) => !s.written))

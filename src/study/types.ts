@@ -354,7 +354,11 @@ export interface PaperModel {
   /** The version each comment was settled in, derived by the CLI from the revisions. */
   settled: Record<string, string>
   issues: Issue[]
+  /** The typeset PDF, or why there is none. Set by the site (src/typeset/site.ts); a paper read without it has no PDF on its pages. */
+  pdf?: PaperPdf
 }
+
+export type PaperPdf = { file: string; version: string; notes: string[] } | { reason: string }
 
 /** A paper that could not be read: shown as a state, never a crash. */
 export interface PaperProblem {

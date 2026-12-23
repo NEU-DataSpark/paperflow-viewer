@@ -7,12 +7,15 @@ import { renderBlocks } from "../render/blocks.ts"
 import { loadStudy } from "../study/load.ts"
 import { buildPages, slug } from "../study/pages.ts"
 import { drawSheet } from "../study/poster-sheet.ts"
+import { typesetPapers } from "../typeset/site.ts"
 
 export interface StudyLoaderOptions {
   /** Root of the study (has STUDY.yaml). It may change while the site runs. */
   studyDir: string
   /** The Paperflow CLI. */
   bin: string
+  /** The Typst compiler, for the PDF of each paper. */
+  typst: string
   /** Folders with papers besides `papers/` in the study. They are watched too. */
   paperDirs?: string[]
   /** Folders with posters besides `posters/` in the study. They are watched too. */
@@ -38,6 +41,7 @@ export function studyLoader(options: StudyLoaderOptions): Loader {
       const sync = async () => {
         const started = Date.now()
         const state = await loadStudy({ studyDir: root, bin: options.bin, paperDirs: options.paperDirs, posterDirs: options.posterDirs })
+        if (state.state === "ok") await typesetPapers(state.model.papers, options.bin, options.typst)
         const pages = await buildPages(state, config.base)
         const seen = new Set<string>()
         for (const page of pages) {
@@ -51,6 +55,7 @@ export function studyLoader(options: StudyLoaderOptions): Loader {
               sidebar: { order: page.order, label: page.label },
               tableOfContents: page.template === "splash" ? false : undefined,
               template: page.template,
+              ...(page.pdf ? { pfPdf: page.pdf } : {}),
               ...(sheet && page.poster ? { pfSheet: { slug: slug(page.poster.slug), title: page.title, lang: page.poster.status.poster.language ?? "en", page: sheet.page, html: sheet.html } } : {}),
             },
           })

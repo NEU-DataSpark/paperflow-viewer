@@ -29,6 +29,7 @@ ls "$out"/hypotheses/h-*/index.html >/dev/null || { echo "no hypothesis page was
 # The study's papers are read with `paperflow paper ...`: a CLI without those commands builds no paper page and reports the paper as unreadable.
 ls "$out"/papers/*/index.html >/dev/null || { echo "no paper page was built" >&2; exit 1; }
 if grep -q "A paper cannot be read" "$out/papers/index.html"; then echo "a paper of the study cannot be read" >&2; exit 1; fi
+ls "$out"/papers/*/paper.pdf >/dev/null || { echo "no paper PDF was built" >&2; exit 1; }
 
 if ls "$study"/posters/*/POSTER.yaml >/dev/null 2>&1; then
   ls "$out"/posters/*/sheet/index.html >/dev/null || { echo "no poster sheet was built" >&2; exit 1; }
