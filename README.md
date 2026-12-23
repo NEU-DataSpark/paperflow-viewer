@@ -50,7 +50,7 @@ A paper is a document that draws on one or more studies (`paperflow paper ...`).
 
 - `paper.typ`: the paper in [Typst](https://typst.app), with the sections in outline order, every `{{cell:...}}` replaced by its value in the column's `format` (the text writes the unit after the marker, so it is not repeated) and every `{{cite:...}}` by a Typst citation. A top-level section of kind `abstract` is set under the title block, without a number. A section that takes a report section gets its opening, its text and its products, and a section with its own text gets the products it places (`content.blocks` of the export index) after its text: a table as a table, with each column's unit in its header and smaller text when it has many columns, and a chart or image as the drawn chart output of the product (copied into `figures/`). A placement that names a chart takes the output file named after it (`<chart-id>.svg` or `.png`). A product that declares charts but has no drawn output stands in with its table, and the notes say so (draw it with matplotlib and record it as a chart output of the product). An appendix lists the verdicts, the data tables the body has not shown, the datasets and the rules.
 - `references.bib`: BibTeX from the CSL of each cited source, keyed by `alias:ID`. The citation style is Typst's (`ieee` by default, or `--style apa`, `chicago-author-date`, or a `.csl` file).
-- `notes.md`: what could not be typeset as written (a cell with no value, a source never cited, math or an image in the text).
+- `notes.md`: what could not be typeset as written (a cell with no value, a marker that cannot be read, a source never cited, math or an image in the text).
 - `paper.pdf`, when Typst is installed (`TYPST_BIN`, default `typst`).
 
 ```bash
