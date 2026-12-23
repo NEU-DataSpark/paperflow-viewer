@@ -8,6 +8,8 @@ await test("formatValue shows a value the way its column declares", () => {
   assert.equal(formatValue("1234567", { format: "#,##0" }), "1,234,567")
   assert.equal(formatValue("31.45", { format: "0.0" }), "31.5")
   assert.equal(formatValue("12", { unit: "ms" }), "12 ms")
+  assert.equal(formatValue("53.48", { unit: "s", format: "0.0" }, { unit: false }), "53.5")
+  assert.equal(formatValue("0.252", { unit: "ratio", format: "0.0%" }, { unit: false }), "25.2%")
   assert.equal(formatValue("n/a", { format: "0.0" }), "n/a")
   assert.equal(formatValue("2000"), "2000")
 })

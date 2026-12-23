@@ -6,7 +6,7 @@ import { parse } from "yaml"
 
 import { failure, json, pool, type CliOptions } from "./cli.ts"
 import { splitText } from "./text.ts"
-import type { Issue, PaperModel, PaperProblem, PaperReview, PaperSection } from "./types.ts"
+import type { Issue, PaperBlock, PaperModel, PaperProblem, PaperReview, PaperSection } from "./types.ts"
 
 // Reads the papers that draw on the mounted study. A paper is a separate root (PAPER.yaml) that never writes to the studies it reads, so it is read like the study: through the Paperflow CLI (`paper status` and `paper validate`, with `--json`)
 // and a few plain files (the outline, the scope, the paper's own text, the review comments). It never throws: a broken paper is a problem to show, not a crash.
@@ -46,6 +46,12 @@ async function yamlFile<T>(dir: string, file: string): Promise<Partial<T> | unde
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : [])
 
+/** The blocks of an own text as `outline.yaml` writes them; an entry without a product is left out (`paperflow paper validate` reports it). */
+const blocksOf = (value: unknown): PaperBlock[] =>
+  (Array.isArray(value) ? value : []).flatMap((b: { product?: unknown; as?: unknown; chart?: unknown } | null) =>
+    b && typeof b.product === "string" ? [{ product: b.product, as: typeof b.as === "string" ? b.as : "table", ...(typeof b.chart === "string" ? { chart: b.chart } : {}) }] : [],
+  )
+
 /** A path as the file system knows it, so a link or a different spelling of the same folder still matches. */
 function real(path: string): string {
   try {
@@ -70,6 +76,7 @@ interface OutlineSection {
   text?: string
   answers?: unknown
   uses?: unknown
+  blocks?: unknown
 }
 
 /** Reads one paper. */
@@ -100,6 +107,8 @@ async function readPaper(options: CliOptions, dir: string, root: string): Promis
           id: String(r.id),
           on: r.on,
           label: r.label,
+          reviewer: r.reviewer === "ai" ? "ai" : "human",
+          agent: r.agent === undefined ? undefined : String(r.agent),
           gist: String(r.gist ?? ""),
           concerns: strings(r.concerns),
           disposition: String(r.disposition ?? "pending"),
@@ -149,6 +158,7 @@ async function readPaper(options: CliOptions, dir: string, root: string): Promis
         anchor: s.content === "report" ? undefined : (o?.text?.split("#")[1] ?? s.id).toLowerCase(),
         answers: strings(o?.answers),
         uses: strings(o?.uses),
+        blocks: s.content === "report" ? [] : blocksOf(o?.blocks),
         changed: changed.has(s.id),
       }
     }),

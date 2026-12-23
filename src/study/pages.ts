@@ -42,6 +42,8 @@ export interface Page {
   body: string
   /** `splash` has no sidebar and no table of contents: the page is the map. */
   template?: "splash"
+  /** `reading` stacks the sections one under the other at reading width, as in a document (the full text of a paper); by default short sections may sit side by side. */
+  layout?: "reading"
 }
 
 /** The sections of the sidebar, in order, and the folder each one lives in. */
@@ -1059,7 +1061,7 @@ const TOKEN = /\{\{cite:([^}\s]+)\}\}|\{\{cell:([^#}\s]+)#([^@}]*)@([^}]+)\}\}|\
 const pop = (info: { title: string; lines?: string[]; code?: string }) => `data-pop="${esc(JSON.stringify(info))}"`
 
 /** Report prose: `{{cell:...}}` becomes the value read from the product, `{{cite:...}}` a link to the source. Both explain themselves on hover. */
-export async function prose(ctx: Context, text: string, figures = ctx.figures): Promise<string> {
+export async function prose(ctx: Context, text: string, figures = ctx.figures, cites?: Map<string, number>): Promise<string> {
   const matches = [...text.matchAll(TOKEN)]
   let out = ""
   let last = 0
@@ -1067,13 +1069,13 @@ export async function prose(ctx: Context, text: string, figures = ctx.figures): 
     out += text.slice(last, m.index)
     last = m.index + m[0].length
     const [, cite, product, key, column, literal] = m
-    if (cite !== undefined) out += citation(ctx, cite)
+    if (cite !== undefined) out += citation(ctx, cite, cites)
     else if (product !== undefined) {
       const ref = `${product}#${key}@${column}`
       const recorded = (await ctx.table(product))?.byKey.get(key ?? "")?.[column ?? ""] ?? ""
       const p = ctx.byId.get(product) as Obj<ProductData> | undefined
       const columnInfo = p?.data.envelope?.columns?.find((c) => c.name === column)
-      const shown = recorded === "" ? "?" : formatValue(recorded, columnInfo)
+      const shown = recorded === "" ? "?" : formatValue(recorded, columnInfo, { unit: false })
       figures.set(ref, { ref, recorded, shown })
       const lines = [
         `Recorded value: ${recorded === "" ? "none" : recorded}`,
@@ -1087,8 +1089,11 @@ export async function prose(ctx: Context, text: string, figures = ctx.figures): 
   return out + text.slice(last)
 }
 
-/** A citation: a link to the page of the source, with what the study records about it in the popover. */
-function citation(ctx: Context, id: string): string {
+/**
+ * A citation: a link to the page of the source, with what the study records about it in the popover.
+ * With `cites` (the full text of a paper) it is numbered in the order of first citation, `[1]`, and links to the entry in the list of references of that page.
+ */
+function citation(ctx: Context, id: string, cites?: Map<string, number>): string {
   const o = ctx.byId.get(id) as Obj<SourceData> | undefined
   if (!o) return code(id)
   const s = o.data
@@ -1096,7 +1101,43 @@ function citation(ctx: Context, id: string): string {
   const lines = [s.csl?.title ?? id, [s.type, s.csl?.issued?.["date-parts"]?.[0]?.[0], authors.slice(0, 3).join(", ")].filter(Boolean).join(" · "), `Verified: ${s.verified?.status ?? "no"}`].filter(
     Boolean,
   )
+  if (cites) {
+    if (!cites.has(id)) cites.set(id, cites.size + 1)
+    return `<a class="pf-cite pf-cite-n" href="#ref-${slug(id)}" ${pop({ title: id, lines })}>[${cites.get(id)}]</a>`
+  }
   return `<a class="pf-cite" href="${esc(ctx.url(pageId("source", id)))}" ${pop({ title: id, lines })}>${esc(id)}</a>`
+}
+
+/** The blocks of a report section in their order: its text, with numbers read from the product cells, and each product as a chart, a drawing or a table. Shared by the report and the full text of a paper. */
+export async function reportBlocks(ctx: Context, s: Obj<SectionData>, figures = ctx.figures, cites?: Map<string, number>): Promise<string[]> {
+  const out: string[] = []
+  for (const block of s.data.blocks ?? []) {
+    if (block.text) out.push(demote(await prose(ctx, ctx.model.report.text.get(block.text) ?? "", figures, cites)), "")
+    else if (block.product) out.push(...(await productBlock(ctx, { product: block.product, as: block.as, chart: block.chart })))
+  }
+  return out
+}
+
+/**
+ * One product placed in a text, as a chart, a drawing or a table, with its notes. The product is a bare ID of the attached study.
+ * Shared by the blocks of a report section and the blocks after the own text of a paper section.
+ */
+export async function productBlock(ctx: Context, block: { product: string; as?: string; chart?: string }): Promise<string[]> {
+  const product = ctx.byId.get(block.product) as Obj<ProductData> | undefined
+  if (!product || product.kind !== "product") return [`_${esc(block.product)} does not exist._`, ""]
+  const image = block.as === "image" || block.as === "chart"
+  // A chart block draws the charts the product declares (or the one it names); a product with a drawn chart output and no declaration shows the drawing.
+  const declared = block.as === "chart" && (product.data.envelope?.charts ?? []).length > 0 ? await productCharts(ctx, product, block.chart) : ""
+  // The overview product is the study map of the home page; a second copy would repeat the element IDs of the SVG.
+  if (product.data.envelope?.kind === "study-overview") return [`The study overview is drawn on the [map](${ctx.url("")}).`, ""]
+  return [
+    declared ||
+      (block.chart ? `_${esc(product.id)} declares no chart ${esc(block.chart)}._` : "") ||
+      (image ? await productImage(ctx, product) : `${await productTable(ctx, product, 100, false)}\n\n_${product.id}: ${esc(product.data.envelope?.title ?? "")}_ (${ctx.link(product.id)})`),
+    "",
+    productNotes(ctx, product),
+    "",
+  ]
 }
 
 async function reportPage(ctx: Context): Promise<Page> {
@@ -1110,27 +1151,7 @@ async function reportPage(ctx: Context): Promise<Page> {
     if (s.data.written_by || s.data.written_at)
       out.push(`<p class="pf-aside">Written${s.data.written_by ? ` by ${esc(s.data.written_by)}` : ""}${s.data.written_at ? ` on ${esc(s.data.written_at)}` : ""}.</p>`, "")
     if (s.data.opening) out.push(`**${(await prose(ctx, s.data.opening)).trim()}**`, "")
-    for (const block of s.data.blocks ?? []) {
-      const product = block.product ? (ctx.byId.get(block.product) as Obj<ProductData> | undefined) : undefined
-      if (block.text) out.push(demote(await prose(ctx, ctx.model.report.text.get(block.text) ?? "")), "")
-      else if (block.product && !product) out.push(`_${esc(block.product)} does not exist._`, "")
-      else if (product) {
-        const image = block.as === "image" || block.as === "chart"
-        // A chart block draws the charts the product declares (or the one it names); a product with a drawn chart output and no declaration shows the drawing.
-        const declared = block.as === "chart" && (product.data.envelope?.charts ?? []).length > 0 ? await productCharts(ctx, product, block.chart) : ""
-        // The overview product is the study map of the home page; a second copy would repeat the element IDs of the SVG.
-        if (product.data.envelope?.kind === "study-overview") out.push(`The study overview is drawn on the [map](${ctx.url("")}).`, "")
-        else
-          out.push(
-            declared ||
-              (block.chart ? `_${esc(product.id)} declares no chart ${esc(block.chart)}._` : "") ||
-              (image ? await productImage(ctx, product) : `${await productTable(ctx, product, 100, false)}\n\n_${product.id}: ${esc(product.data.envelope?.title ?? "")}_ (${ctx.link(product.id)})`),
-            "",
-            productNotes(ctx, product),
-            "",
-          )
-      }
-    }
+    out.push(...(await reportBlocks(ctx, s)))
     if ((s.data.answers ?? []).length > 0) {
       out.push("Hypotheses answered here, with their recorded verdicts:", "")
       for (const id of s.data.answers ?? []) {

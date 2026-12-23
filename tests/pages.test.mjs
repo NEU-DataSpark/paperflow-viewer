@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { mkdirSync, writeFileSync } from "node:fs"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
 
@@ -143,6 +143,7 @@ await test("a paper gets an index, a page for each section, its reviews and its 
   for (const id of [
     "papers/index",
     "papers/demo-paper/index",
+    "papers/demo-paper/read",
     "papers/demo-paper/ps-1",
     "papers/demo-paper/ps-2",
     "papers/demo-paper/ps-3",
@@ -174,6 +175,52 @@ await test("a paper section reads its numbers and citations from the attached st
   assert.match(discussion, /`other:H-009`/)
 })
 
+await test("the full text of a paper has every section in order, numbered citations and a list of references", async () => {
+  const pages = new Map((await buildPages(await loadStudy(fixture({ paper: true })))).map((p) => [p.id, p]))
+  const read = pages.get("papers/demo-paper/read")
+  assert.equal(read.layout, "reading")
+  assert.equal(read.label, "Full text")
+  const body = read.body
+  const at = (text) => body.indexOf(text)
+  assert.ok(at("## 1 Introduction {#ps-1}") >= 0 && at("## 1 Introduction") < at("## 2 Results") && at("## 2 Results") < at("## 3 Discussion"), "sections in the order of the outline")
+  // Citations are numbered in the order they first appear and link to the list of references on the same page.
+  assert.match(body, /<a class="pf-cite pf-cite-n" href="#ref-s-001"[^>]*>\[1\]<\/a>/)
+  assert.match(body, /## References \{#references\}/)
+  assert.match(body, /<li id="ref-s-001" value="1">/)
+  // A section that takes a report section shows the report's text; numbers are read from the product cells.
+  assert.match(body, /We drew <a class="pf-cell"[^>]*>2000<\/a> triples/)
+  // What is about the records, not the text, is not printed.
+  assert.match(body, /class="pf-print" data-print/)
+  assert.match(body, /## Numbers in this paper \{#numbers\}/)
+  assert.match(body, /pf-noprint[^"]*"><div class="pf-note pf-note-caution"><strong>This is a working copy\.<\/strong>/)
+  // The numbers of the full text stay out of the report's table of numbers.
+  assert.doesNotMatch(pages.get("report").body, /other:P-001/)
+  assert.match(pages.get("papers/demo-paper/index").body, /\[Full text\]\(\/papers\/demo-paper\/read\/\)/)
+})
+
+await test("an own section shows its blocks after its text, on its page and in the full text", async () => {
+  const study = fixture({ paper: true })
+  const outline = join(study.root, "papers", "demo-paper", "outline.yaml")
+  writeFileSync(
+    outline,
+    readFileSync(outline, "utf8").replace(
+      "answers: [demo:H-001, other:H-009]}",
+      "answers: [demo:H-001, other:H-009], blocks: [{product: demo:P-001, as: chart, chart: rate-by-domain}, {product: demo:P-001, as: table}, {product: other:P-002, as: table}]}",
+    ),
+  )
+  const pages = new Map((await buildPages(await loadStudy(study))).map((p) => [p.id, p]))
+  for (const id of ["papers/demo-paper/ps-3", "papers/demo-paper/read"]) {
+    const body = pages.get(id).body
+    const text = body.indexOf("elsewhere")
+    const chart = body.indexOf('id="chart-rate-by-domain"', text)
+    const table = body.indexOf("_P-001: Results_", text)
+    assert.ok(text >= 0 && chart > text && table > chart, `${id}: text, then the chart, then the table`)
+    assert.match(body, /`other:P-002` is in a study that is not attached/)
+  }
+  // A section without blocks shows its text alone, as before.
+  assert.doesNotMatch(pages.get("papers/demo-paper/ps-1").body, /pf-figure|_P-001: Results_/)
+})
+
 await test("the numbers of a paper do not leak into the numbers of the report", async () => {
   const pages = new Map((await buildPages(await loadStudy(fixture({ paper: true })))).map((p) => [p.id, p]))
   assert.doesNotMatch(pages.get("report").body, /float64|other:P-001/)
@@ -186,6 +233,21 @@ await test("review comments and materials link into the study, and a pending rev
   assert.match(reviews, /pf-pending/)
   assert.match(reviews, /\[PS-3\]\(\/papers\/demo-paper\/ps-3\/\)/)
   assert.match(pages.get("papers/demo-paper/materials").body, /The table/)
+  assert.doesNotMatch(reviews, /AI reviewers/)
+})
+
+await test("a comment from an AI reviewer is marked as one, with the program that played it", async () => {
+  const study = fixture({ paper: true })
+  writeFileSync(
+    join(study.root, "papers", "demo-paper", "reviews", "V-002.yaml"),
+    "id: V-002\nschema_version: '1.0'\non: v1\nlabel: AI-skeptic\nreviewer: ai\nagent: claude\ngist: The claim is wider than the verdict.\nconcerns: [PS-3]\ndisposition: pending\n",
+  )
+  const pages = new Map((await buildPages(await loadStudy(study))).map((p) => [p.id, p]))
+  const reviews = pages.get("papers/demo-paper/reviews").body
+  assert.match(reviews, /AI-skeptic <span class="pf-badge pf-ai">ai<\/span> claude/)
+  assert.match(reviews, /1 comment came from AI reviewers/)
+  assert.match(reviews, /\| R1 \|/)
+  assert.match(pages.get("papers/demo-paper/index").body, /2 comments, 2 pending, 1 from AI reviewers/)
 })
 
 await test("a paper that cannot be read is listed on the index with the reason", async () => {

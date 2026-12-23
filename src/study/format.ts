@@ -9,8 +9,10 @@ function roundHalfAwayFromZero(value: number, decimals: number): string {
 /**
  * Shows a recorded value the way its column declares: `format` is `0`, `0.00` or `#,##0.0` (fixed decimals, optional thousands separator), with a trailing `%` for a percentage.
  * `unit` follows the value unless the format already shows it. Anything else, and any value that is not a plain number, is shown as recorded.
+ * `{ unit: false }` leaves the unit out: prose writes it after the marker itself (`{{cell:P-001#2.0@total_s}} s`), so a value in a sentence is shown without it.
  */
-export function formatValue(value: string, column?: { unit?: string; format?: string }): string {
+export function formatValue(value: string, column?: { unit?: string; format?: string }, options: { unit?: boolean } = {}): string {
+  if (options.unit === false && column?.unit) return formatValue(value, { format: column.format })
   const format = /^(#,##)?0(?:\.(0+))?(%)?$/.exec(column?.format ?? "")
   const number = Number(value)
   if (!format || value.trim() === "" || !Number.isFinite(number)) return column?.unit && !column.format?.includes("%") ? `${value} ${column.unit}` : value

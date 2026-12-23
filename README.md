@@ -23,7 +23,7 @@ The home page is the map. The left menu has one first-level entry per stage of t
 | Verdicts | Every recorded verdict with who judged it and the decision rule |
 | Report | The report sections, with numbers read from the product cells and a table that lists each of them |
 | Presentation | The last stage of the research cycle: the study introduced on one page, built from its records alone. The purpose and counts, the findings (each hypothesis with its recorded verdict, and each answer of the report with its numbers read from the product cells), every hypothesis, question, dataset, product, rule, source and report section, and what still stands before it is presented (validation, hashes, stale products, verdicts, report). It covers what `paperflow readme` writes to `README.md`, which the CLI still does |
-| Papers | One group per paper that draws on the study: an overview (claim, studies, sections, scope, issues, snapshots), one page per section, the review comments and the materials. See [Papers](#papers) |
+| Papers | One group per paper that draws on the study: an overview (claim, studies, sections, scope, issues, snapshots), the full text on one page, ready to print, one page per section, the review comments and the materials. See [Papers](#papers) |
 
 The study is read with the Paperflow CLI (`ls`, `get`, `status`, `validate`, `verify`, `schedule`, all with `--json`) and a few plain files (`STUDY.yaml`, the report text, product tables). The viewer never writes to the study.
 
@@ -41,7 +41,24 @@ A paper is a document that draws on one or more studies (`paperflow paper ...`).
 - **Where papers are found.** In `papers/` of the attached study (each folder with a `PAPER.yaml`), and in every folder listed in `PAPER_DIRS` (a paper root, or a folder of paper roots; separate several with `:`). A paper that sits outside the study needs its own mount, for example `-v /path/to/paper:/papers/main:ro -e PAPER_DIRS=/papers`. A paper that cannot be read is listed on the Papers page with the reason, and the study still shows.
 - **On the map.** The papers stand in a framed block to the right of the report. Each paper has a card (title, how many sections are written, snapshot, venue) and, below it, one card for each section in reading order, like the outline of a document. A card carries gaps like any other: a section that is not written or changed since the snapshot, pending review comments, the issues of `paperflow paper validate`. The lines from a section to what it takes (a report section), answers (hypotheses) and uses (products, sources) are drawn only while a card on either end is lit, so a paper does not cross the whole map: hover a hypothesis to see where the paper uses it, hover a section to see everything it rests on.
 - **The pages.** `papers/` lists every paper. `papers/<paper>/` is the overview, with one page per section (its text, with numbers read from the product cells and citations linked to the sources, as in the report, plus the hypotheses it answers with their recorded verdicts), the review comments and the materials. A reference in a paper is `alias:ID`, where the alias is the one `PAPER.yaml` gives the study: the references to the attached study become links, and the references to a study that is not attached stay plain text.
+- **The full text.** `papers/<paper>/read/` is the whole paper on one page: every section in the order of the outline, numbered by its place in it, with numbers read from the product cells, citations numbered in the order they first appear (`[1]`) and a list of references at the end. A section that takes a report section shows it with its charts and tables; a section with its own text shows the products it places (`blocks` in `outline.yaml`) after its text. A note says when the page is a working copy (errors, sections not written or changed since the snapshot). The button "Print or save as PDF" opens the browser's print dialog; the print style drops the site's header, menus and notes and sets the text in a serif. This is the quick way to read or share a draft; for a submission, typeset it (below).
 - **What it reads.** `paperflow paper status` and `paper validate` (both with `--json`) and the plain files of the paper (`outline.yaml`, `scope.yaml`, `materials.yaml`, `text.md`, `reviews/`, `snapshots/`).
+
+## Typeset a paper
+
+`src/typeset/` is a typesetting tool for the export index of `paperflow paper export`: Paperflow records and checks and never typesets, so the layout lives here. It reads the index and the files it names, and writes into an output folder:
+
+- `paper.typ`: the paper in [Typst](https://typst.app), with the sections in outline order, every `{{cell:...}}` replaced by its value in the column's `format` (the text writes the unit after the marker, so it is not repeated) and every `{{cite:...}}` by a Typst citation. A top-level section of kind `abstract` is set under the title block, without a number. A section that takes a report section gets its opening, its text and its products, and a section with its own text gets the products it places (`content.blocks` of the export index) after its text: a table as a table, with each column's unit in its header and smaller text when it has many columns, and a chart or image as the drawn chart output of the product (copied into `figures/`). A placement that names a chart takes the output file named after it (`<chart-id>.svg` or `.png`). A product that declares charts but has no drawn output stands in with its table, and the notes say so (draw it with matplotlib and record it as a chart output of the product). An appendix lists the verdicts, the data tables the body has not shown, the datasets and the rules.
+- `references.bib`: BibTeX from the CSL of each cited source, keyed by `alias:ID`. The citation style is Typst's (`ieee` by default, or `--style apa`, `chicago-author-date`, or a `.csl` file).
+- `notes.md`: what could not be typeset as written (a cell with no value, a source never cited, math or an image in the text).
+- `paper.pdf`, when Typst is installed (`TYPST_BIN`, default `typst`).
+
+```bash
+node src/typeset/main.ts ../paperflow-demo/papers/associativity --out out --author "Ada Lovelace"   # or: pnpm run typeset -- <paper> --out <dir>
+docker run --rm -v /path/to/study:/study:ro -v "$PWD/out:/output" paperflow-viewer typeset papers/associativity
+```
+
+The paper must pass `paperflow paper export`: no errors, nothing pending, exactly its latest snapshot. `--index <file>` reads a saved index instead. It writes only into `--out`; the paper and the study are read only. Markdown is converted for the subset Paperflow texts use (paragraphs, headings, lists, quotes, code, pipe tables, emphasis, links); everything else is printed as text. Typst's built-in fonts have no CJK glyphs: for such a paper, point `TYPST_FONT_PATHS` at a folder of fonts. The image carries Typst 0.15.1 (about 50 MB).
 
 ## What the viewer draws itself
 
@@ -75,7 +92,7 @@ docker run --rm -p 8080:8080 -v /path/to/study:/study:ro paperflow-viewer
 docker run --rm -v /path/to/study:/study:ro -v "$PWD/site:/output" paperflow-viewer build
 ```
 
-The folder mounted at `/study` is the root of the study (it has `STUDY.yaml`). The container may start before a study is attached: the site then says so and fills in when the study appears. Modes: `serve` (default) and `build`; any other command is run as given.
+The folder mounted at `/study` is the root of the study (it has `STUDY.yaml`). The container may start before a study is attached: the site then says so and fills in when the study appears. Modes: `serve` (default), `build`, and `typeset <paper>` (see [Typeset a paper](#typeset-a-paper)); any other command is run as given.
 
 The image builds the Paperflow CLI from its repository rather than from npm, so it can follow a commit that is not released yet. Pin it for a reproducible image: `docker build --build-arg PAPERFLOW_REF=<tag-or-commit> -t paperflow-viewer .`.
 
@@ -92,10 +109,12 @@ The script takes the viewer from this working tree and the Paperflow CLI from a 
 | --- | --- | --- |
 | `STUDY_DIR` | `/study` | Root of the study |
 | `PAPERFLOW_BIN` | `paperflow` | The Paperflow CLI. A `.mjs` file is run with Node |
-| `OUT_DIR` | `/output` | Where `build` writes the site |
+| `OUT_DIR` | `/output` | Where `build` writes the site and `typeset` the paper |
 | `PORT` | `8080` | Port of `serve` |
 | `SITE_BASE` | `/` | Base path, for serving below a path |
 | `PAPER_DIRS` | unset | Folders with papers besides `papers/` in the study, separated by `:`. Each is a paper root or holds paper roots. They are watched too |
+| `TYPST_BIN` | `typst` | Typst, for `typeset` |
+| `TYPST_FONT_PATHS` | unset | Extra font folders for Typst, separated by `:` |
 | `WATCH_POLL` | unset | Set to `1` to poll for changes, when a network mount or a container volume does not report them |
 
 ## Develop
@@ -107,6 +126,7 @@ pnpm install
 STUDY_DIR=../paperflow-demo PAPERFLOW_BIN=../paperflow/dist/cli.mjs pnpm run dev     # http://localhost:4321, follows the study
 STUDY_DIR=../paperflow-demo PAPERFLOW_BIN=../paperflow/dist/cli.mjs pnpm run build   # snapshot in dist/
 pnpm run check && pnpm run typecheck && pnpm test
+pnpm run typeset -- ../paperflow-demo/papers/associativity --out out   # PAPERFLOW_BIN as above; TYPST_BIN for the PDF
 ```
 
 The tests use a stand-in for the CLI, so they do not need Paperflow.

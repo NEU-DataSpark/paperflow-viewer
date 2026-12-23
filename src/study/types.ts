@@ -237,6 +237,13 @@ export interface StudyInfo {
   language?: string
 }
 
+/** A product placed after the own text of a paper section: `{product: assoc:P-001, as: chart, chart: rate}`. */
+export interface PaperBlock {
+  product: string
+  as: string
+  chart?: string
+}
+
 /** One section of a paper, from `paperflow paper status` and `outline.yaml`. */
 export interface PaperSection {
   id: string
@@ -252,6 +259,8 @@ export interface PaperSection {
   /** `answers` and `uses` as `alias:ID`. */
   answers: string[]
   uses: string[]
+  /** Products an own text shows after the text, in order, with the product as `alias:ID` (`blocks` in `outline.yaml`). A `report` section has none: it shows its report section's blocks. */
+  blocks: PaperBlock[]
   /** The text changed since the latest snapshot. */
   changed: boolean
 }
@@ -260,6 +269,10 @@ export interface PaperReview {
   id: string
   on?: string
   label?: string
+  /** `ai` for a comment from an AI reviewer (`paperflow paper ai-review`), `human` otherwise. */
+  reviewer: "human" | "ai"
+  /** The program that played the AI reviewer, such as `claude`. */
+  agent?: string
   gist: string
   concerns: string[]
   disposition: string

@@ -32,6 +32,14 @@ test("spans pairs short sections with the next one and keeps a wide one alone", 
   assert.deepEqual(spans(["narrow", "narrow", "narrow"]), ["6", "6", "full"])
 })
 
+test("renderBlocks with stack keeps every section at full width, one under the other", () => {
+  const body = "## One\n\nShort.\n\n## Two\n\nShort too.\n"
+  assert.match(renderBlocks(body), /data-span="6"/)
+  const out = renderBlocks(body, { stack: true })
+  assert.doesNotMatch(out, /data-span="(?!full)/)
+  assert.equal((out.match(/data-span="full"/g) ?? []).length, 2)
+})
+
 test("renderBlocks wraps every ## section, keeps the intro and leaves code fences alone", () => {
   const out = renderBlocks("Intro.\n\n## One\n\ntext\n\n## Two\n\n```md\n## not a heading\n```\n")
   assert.match(out, /^Intro\.\n\n<div class="pf-sec" data-sec="one" data-span="full" data-weight="narrow">/)

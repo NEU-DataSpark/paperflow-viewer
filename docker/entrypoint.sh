@@ -2,6 +2,8 @@
 # Modes:
 #   serve   (default) serve the site on PORT and follow the mounted study: a change in it shows up in the open page
 #   build   write a static snapshot of the mounted study into OUT_DIR, then exit
+#   typeset <paper> [options]   typeset the paper at <paper> (a folder in the mounted study, such as papers/main) with Typst into OUT_DIR, then exit;
+#           the options are those of `node src/typeset/main.ts --help`. Typst reads extra fonts from TYPST_FONT_PATHS.
 # Anything else is run as a command (for example `sh`).
 # Set WATCH_POLL=1 when changes are not noticed (some network mounts and container volumes do not report them).
 set -eu
@@ -20,6 +22,14 @@ case "$mode" in
     node_modules/.bin/astro build
     mkdir -p "$target"
     cp -R /tmp/site/. "$target"/
+    ;;
+  typeset)
+    shift
+    [ $# -gt 0 ] || { echo "entrypoint: typeset needs the paper folder, relative to the study (for example papers/main)" >&2; exit 2; }
+    paper="$1"
+    shift
+    case "$paper" in /*) ;; *) paper="${STUDY_DIR:-/study}/$paper" ;; esac
+    exec node src/typeset/main.ts "$paper" --out "${OUT_DIR:-/output}" "$@"
     ;;
   *)
     exec "$@"

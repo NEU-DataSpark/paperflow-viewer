@@ -723,3 +723,94 @@ header.header {
     transition: none;
   }
 }
+
+/* --- Full text of a paper ------------------------------------------------------------------------------------------------------------------- */
+/* papers/<paper>/read: the sections one under the other at a line length for reading, numbered citations and a list of references.
+   The page is found by its head (`.pf-paper-head`), so nothing here touches the other pages. */
+:root:has(.pf-paper-head) .sl-markdown-content {
+  max-width: 46rem;
+}
+:root:has(.pf-paper-head) .sl-markdown-content :is(p, li) {
+  line-height: 1.7;
+  hyphens: auto;
+}
+.pf-paper-head {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 1.5rem;
+  color: var(--sl-color-gray-2);
+}
+.pf-paper-head p {
+  margin: 0;
+}
+.pf-paper-meta {
+  font-size: var(--sl-text-sm);
+}
+.pf-paper-claim {
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--sl-color-accent);
+}
+.pf-print {
+  font: inherit;
+  font-size: var(--sl-text-sm);
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 999px;
+  background: var(--sl-color-bg);
+  color: var(--sl-color-white);
+  cursor: pointer;
+}
+.pf-print:hover,
+.pf-print:focus-visible {
+  border-color: var(--sl-color-accent);
+}
+.pf-cite-n {
+  font-family: inherit;
+}
+.pf-refs {
+  padding-left: 2rem;
+  font-size: var(--sl-text-sm);
+}
+.pf-refs li {
+  overflow-wrap: anywhere;
+}
+.pf-refs li:target {
+  background: var(--sl-color-accent-low);
+}
+
+/* Printing (any page, and the full text of a paper above all): only the text. Starlight already hides the sidebars, search and pagination. */
+@media print {
+  header.header,
+  footer,
+  .pf-noprint,
+  .pf-pop,
+  :root:has(.pf-paper-head) #numbers {
+    display: none !important;
+  }
+  .main-frame {
+    padding-top: 0 !important;
+  }
+  :root:has(.pf-paper-head) .sl-markdown-content {
+    max-width: none;
+    font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    font-size: 11pt;
+    color: #000;
+  }
+  :root:has(.pf-paper-head) :is(.pf-cell, .pf-cite) {
+    color: inherit;
+    text-decoration: none;
+    border: 0;
+    background: none;
+    padding: 0;
+    margin: 0;
+  }
+  :root:has(.pf-paper-head) :is(.sl-markdown-content, .pf-sec) > :is(p, ul, ol) {
+    max-width: none;
+  }
+  :root:has(.pf-paper-head) :is(h2, h3, h4) {
+    break-after: avoid;
+  }
+  :root:has(.pf-paper-head) :is(figure, table, .pf-figure) {
+    break-inside: avoid;
+  }
+}

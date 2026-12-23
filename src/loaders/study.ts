@@ -50,7 +50,7 @@ export function studyLoader(options: StudyLoaderOptions): Loader {
           })
           seen.add(page.id)
           // Starlight reads the rendered HTML and its headings; the body is kept for tools that read the collection.
-          const body = page.template === "splash" ? page.body : renderBlocks(page.body)
+          const body = page.template === "splash" ? page.body : renderBlocks(page.body, { stack: page.layout === "reading" })
           const digest = context.generateDigest(`${JSON.stringify(data)}\n${body}`)
           const existing = store.get(page.id)
           if (existing?.digest === digest && existing.rendered) continue

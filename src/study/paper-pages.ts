@@ -1,10 +1,11 @@
 import { cell, esc } from "./format.ts"
-import { badge, clip, code, demote, note, prose, slug, table, type Context, type Page } from "./pages.ts"
-import type { HypothesisData, Obj, PaperModel, PaperSection, ProductData, SectionData } from "./types.ts"
+import { badge, clip, code, demote, note, productBlock, prose, reportBlocks, slug, table, type Context, type Page } from "./pages.ts"
+import type { HypothesisData, Obj, PaperModel, PaperSection, ProductData, SectionData, SourceData } from "./types.ts"
 
 // The pages of the papers that draw on the study, built like the pages of the study: an index, one page per paper, and one page per part of it.
 //   papers/index              every paper, and the papers that could not be read
 //   papers/<paper>/index      the paper: its claim, the studies it draws on, its sections, scope, issues, snapshots
+//   papers/<paper>/read       the full text: every section in the order of the outline, numbered citations and a list of references, ready to print
 //   papers/<paper>/<ps-id>    one section: where its text comes from, what it answers and uses, and the text, with numbers and citations read from the study
 //   papers/<paper>/reviews    the review comments
 //   papers/<paper>/materials  what the paper takes from the studies, sorted by role
@@ -25,6 +26,17 @@ const refs = (ctx: Context, paper: PaperModel, items: readonly string[]) => (ite
 
 /** A paper writes `{{cite:assoc:S-001}}` and `{{cell:assoc:P-001#key@column}}`, with the alias its PAPER.yaml gives the study. The report of the study writes the same markers without it. */
 const unalias = (paper: PaperModel, text: string) => paper.mounted.reduce((t, alias) => t.replaceAll(`{{cite:${alias}:`, "{{cite:").replaceAll(`{{cell:${alias}:`, "{{cell:"), text)
+
+/** The products an own text shows after the text, in its order. A product of a study that is not attached cannot be drawn here and is named instead. */
+async function ownBlocks(ctx: Context, paper: PaperModel, s: PaperSection): Promise<string[]> {
+  const out: string[] = []
+  for (const block of s.blocks) {
+    const colon = block.product.indexOf(":")
+    if (colon > 0 && paper.mounted.includes(block.product.slice(0, colon))) out.push(...(await productBlock(ctx, { ...block, product: block.product.slice(colon + 1) })))
+    else out.push(`_${code(block.product)} is in a study that is not attached, so it cannot be shown here._`, "")
+  }
+  return out
+}
 
 const stateBadges = (s: PaperSection) => `${badge(s.written ? "written" : "not written")}${s.changed ? ` ${badge("changed")}` : ""}`
 
@@ -101,7 +113,7 @@ async function sectionPage(ctx: Context, paper: PaperModel, s: PaperSection, ord
   if (s.content === "report") out.push(...(await reportText(ctx, paper, s, figures)))
   else {
     const own = paper.text.get(s.anchor ?? s.id.toLowerCase())
-    out.push(own ? demote(await prose(ctx, unalias(paper, own), figures)) : "_This section has no text yet._", "")
+    out.push(own ? demote(await prose(ctx, unalias(paper, own), figures)) : "_This section has no text yet._", "", ...(await ownBlocks(ctx, paper, s)))
   }
   if (figures.size > 0) {
     out.push("## Numbers in this section", "", "Each number with the cell it was read from. Run the command to see the chain behind it: product, data, rule, hypothesis and source.", "")
@@ -171,7 +183,8 @@ function paperPage(ctx: Context, paper: PaperModel): Page {
   out.push(
     "## More",
     "",
-    `- [Review comments](${ctx.url(path(paper, "reviews"))}): ${count(paper.reviews.length, "comment")}, ${pending} pending`,
+    `- [Full text](${ctx.url(path(paper, "read"))}): the whole paper on one page, ready to print or save as PDF`,
+    `- [Review comments](${ctx.url(path(paper, "reviews"))}): ${count(paper.reviews.length, "comment")}, ${pending} pending${paper.reviews.some((r) => r.reviewer === "ai") ? `, ${paper.reviews.filter((r) => r.reviewer === "ai").length} from AI reviewers` : ""}`,
     `- [Materials](${ctx.url(path(paper, "materials"))}): ${count(paper.materials.length, "item")} taken from the studies`,
     "",
   )
@@ -195,6 +208,14 @@ function paperPage(ctx: Context, paper: PaperModel): Page {
   return { id: `${path(paper)}/index`, title: paper.title, label: "Overview", description: paper.claim, order: 0, body: out.join("\n") }
 }
 
+/** How many comments came from AI reviewers (a battle test before the real review), and how many of those are still pending. */
+function aiNote(paper: PaperModel): string {
+  const ai = paper.reviews.filter((r) => r.reviewer === "ai")
+  if (ai.length === 0) return ""
+  const pending = ai.filter((r) => r.disposition === "pending").length
+  return ` ${count(ai.length, "comment")} came from AI reviewers (a battle test with \`paperflow paper ai-review\`), ${pending} of them pending; they are answered like a person's.`
+}
+
 function reviewsPage(ctx: Context, paper: PaperModel, order: number): Page {
   const body =
     paper.reviews.length === 0
@@ -204,7 +225,7 @@ function reviewsPage(ctx: Context, paper: PaperModel, order: number): Page {
           paper.reviews.map((r) => [
             code(r.id),
             cell(r.on ?? "-"),
-            cell(r.label ?? "-"),
+            r.reviewer === "ai" ? `${cell(r.label ?? "-")} ${badge("ai")}${r.agent ? ` ${cell(r.agent)}` : ""}` : cell(r.label ?? "-"),
             cell(r.gist),
             refs(ctx, paper, r.concerns),
             badge(r.disposition),
@@ -218,7 +239,7 @@ function reviewsPage(ctx: Context, paper: PaperModel, order: number): Page {
     title: `Review comments on ${paper.title}`,
     label: "Reviews",
     order,
-    body: `A comment is the paper's own record: what a reviewer raised, what was done and where.\n\n${body}`,
+    body: `A comment is the paper's own record: what a reviewer raised, what was done and where.${aiNote(paper)}\n\n${body}`,
   }
 }
 
@@ -240,6 +261,113 @@ function materialsPage(ctx: Context, paper: PaperModel, order: number): Page {
     )
   }
   return { id: path(paper, "materials"), title: `Materials of ${paper.title}`, label: "Materials", order, body: out.join("\n") }
+}
+
+// --- The full text -------------------------------------------------------------------------------------------------------------------------
+
+/** `PS-2.1` is section 2.1, one level below 2. */
+const numberOf = (id: string) => id.replace(/^PS-/i, "")
+const depthOf = (id: string) => numberOf(id).split(".").length
+
+/** One entry of the list of references, from what the study records about the source (its CSL data and URL). */
+function referenceEntry(ctx: Context, id: string, n: number): string {
+  const o = ctx.byId.get(id) as Obj<SourceData> | undefined
+  const csl = o?.data.csl
+  const authors = (csl?.author ?? []).map((a) => [a.family, a.given].filter(Boolean).join(", ")).filter(Boolean)
+  const year = csl?.issued?.["date-parts"]?.[0]?.[0]
+  const url = o?.data.url
+  const parts = [
+    authors.length > 0 ? esc(authors.length > 3 ? `${authors.slice(0, 3).join("; ")} et al.` : authors.join("; ")) : "",
+    year ? `(${esc(String(year))})` : "",
+    csl?.title ? `<em>${esc(csl.title)}</em>` : esc(id),
+    csl?.["container-title"] ? esc(csl["container-title"]) : "",
+    url ? `<a href="${esc(url)}">${esc(url)}</a>` : "",
+    o?.data.accessed ? `Accessed ${esc(o.data.accessed)}` : "",
+  ].filter(Boolean)
+  const link = o ? ` <a class="pf-ent pf-noprint" data-kind="source" data-id="${esc(id)}" href="${ctx.url(`sources/${slug(id)}`)}">${esc(id)}</a>` : ""
+  return `<li id="ref-${slug(id)}" value="${n}">${parts.join(". ")}.${link}</li>`
+}
+
+/**
+ * The whole paper on one page, as a reader or a reviewer gets it: the sections in the order of the outline with their numbers, the text of each
+ * (its own, or the report section it takes, with that section's figures and tables), citations numbered in the order they first appear and the
+ * list of references. The page prints as a document (`docs.css`, `@media print`); everything that is about the records rather than the text
+ * (states, notes, the table of numbers) is marked `pf-noprint`. It is a reading copy, not the typeset paper: that is made from `paperflow paper export`.
+ */
+async function readPage(ctx: Context, paper: PaperModel, order: number): Promise<Page> {
+  const figures = new Map<string, { ref: string; recorded: string; shown: string }>()
+  const cites = new Map<string, number>()
+  const { errors } = paperStatus(paper)
+  const changed = paper.changedSinceSnapshot.length
+  const meta = [
+    paper.venue ? esc(paper.venue) : "",
+    paper.snapshot ? `Snapshot ${esc(paper.snapshot)}${changed > 0 ? `, ${count(changed, "section")} changed since` : ""}` : "No snapshot yet",
+    `Rendered ${esc(ctx.today)}`,
+  ].filter(Boolean)
+  const out: string[] = [
+    // One line of HTML, so the Markdown processor leaves it alone. The print button is wired in public/viewer.js.
+    `<div class="pf-paper-head not-content"><p class="pf-paper-meta">${meta.join(" · ")}</p>${paper.claim ? `<p class="pf-paper-claim pf-noprint"><strong>Main claim.</strong> ${esc(paper.claim)}</p>` : ""}<p class="pf-paper-actions pf-noprint"><button type="button" class="pf-print" data-print>Print or save as PDF</button> <a href="${ctx.url(path(paper))}">Overview</a> · <a href="${ctx.url(path(paper, "reviews"))}">Reviews</a></p></div>`,
+    "",
+  ]
+  if (errors > 0 || changed > 0 || paper.sections.some((s) => !s.written))
+    out.push(
+      `<div class="pf-noprint">${note(
+        "caution",
+        "This is a working copy.",
+        [
+          errors > 0 ? `${count(errors, "error")} in the paper.` : "",
+          changed > 0 ? `${paper.changedSinceSnapshot.map(esc).join(", ")} changed since the snapshot.` : "",
+          paper.sections.some((s) => !s.written) ? `${count(paper.sections.filter((s) => !s.written).length, "section")} not written yet.` : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      )}</div>`,
+      "",
+    )
+  for (const s of paper.sections) {
+    const depth = depthOf(s.id)
+    const level = "#".repeat(Math.min(depth + 1, 6))
+    // Only a top-level heading can carry an anchor (src/render/blocks.ts); the anchor is the ID of the section, as on its own page.
+    out.push(`${level} ${esc(numberOf(s.id))} ${esc(s.title)}${depth === 1 ? ` {#${slug(s.id)}}` : ""}`, "")
+    if (!s.written || s.changed) out.push(`<p class="pf-aside pf-noprint">${stateBadges(s)} <a href="${ctx.url(path(paper, s.id))}">${esc(s.id)}</a></p>`, "")
+    let text: string[]
+    if (s.content === "report") {
+      const colon = s.from?.indexOf(":") ?? -1
+      const id = s.from && colon > 0 && paper.mounted.includes(s.from.slice(0, colon)) ? s.from.slice(colon + 1) : undefined
+      const section = id ? (ctx.byId.get(id) as Obj<SectionData> | undefined) : undefined
+      text = section
+        ? [...(section.data.opening ? [`**${(await prose(ctx, section.data.opening, figures, cites)).trim()}**`, ""] : []), ...(await reportBlocks(ctx, section, figures, cites))]
+        : [note("caution", "The report section is not available.", `${esc(s.from ?? "No report section")} is not in the attached study, so its text cannot be shown here.`), ""]
+    } else {
+      const own = paper.text.get(s.anchor ?? s.id.toLowerCase())
+      let body = own ? await prose(ctx, unalias(paper, own), figures, cites) : ""
+      for (let i = 0; i < depth; i++) body = demote(body)
+      text = [own ? body : "_This section has no text yet._", "", ...(await ownBlocks(ctx, paper, s))]
+    }
+    out.push(...text)
+  }
+  if (cites.size > 0)
+    out.push(
+      "## References {#references}",
+      "",
+      `<ol class="pf-refs">${[...cites.entries()].map(([id, n]) => referenceEntry(ctx, id, n)).join("")}</ol>`,
+      "",
+      '<p class="pf-aside pf-noprint">From the records of the sources in the study. The typeset paper formats them in the style of its venue.</p>',
+      "",
+    )
+  if (figures.size > 0)
+    out.push(
+      "## Numbers in this paper {#numbers}",
+      "",
+      "Each number with the cell it was read from. Not printed.",
+      "",
+      table(
+        ["Cell", "Shown as", "Recorded value", "Trace it"],
+        [...figures.values()].sort((a, b) => (a.ref < b.ref ? -1 : 1)).map((f) => [code(f.ref), cell(f.shown), cell(f.recorded), code(`paperflow trace '${f.ref}'`)]),
+      ),
+      "",
+    )
+  return { id: path(paper, "read"), title: paper.title, label: "Full text", description: paper.claim, order, body: out.join("\n"), layout: "reading" }
 }
 
 // --- Entry point -----------------------------------------------------------------------------------------------------------------------------
@@ -276,8 +404,8 @@ function indexPage(ctx: Context): Page {
 export async function paperPages(ctx: Context): Promise<Page[]> {
   const pages: Page[] = [indexPage(ctx)]
   for (const paper of ctx.model.papers) {
-    pages.push(paperPage(ctx, paper))
-    let order = 1
+    pages.push(paperPage(ctx, paper), await readPage(ctx, paper, 1))
+    let order = 2
     for (const s of paper.sections) pages.push(await sectionPage(ctx, paper, s, order++))
     pages.push(reviewsPage(ctx, paper, order++), materialsPage(ctx, paper, order))
   }

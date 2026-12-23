@@ -124,6 +124,12 @@ async function initHashChecks() {
   }
 }
 
+// --- Print button of the full text of a paper ------------------------------------------------------------------------------------------------------------
+// Delegated once on the document, so a page swapped in by the dev server needs no new listener. The browser's print dialog also saves a PDF.
+document.addEventListener("click", (event) => {
+  if (event.target instanceof Element && event.target.closest("[data-print]")) window.print()
+})
+
 function init() {
   initPopovers()
   initTables()

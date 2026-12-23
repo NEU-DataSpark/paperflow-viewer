@@ -1,7 +1,8 @@
 #!/bin/sh
-# Smoke test of the built image against a real study, in both modes.
+# Smoke test of the built image against a real study, in its three modes.
 #   scripts/smoke-image.sh <image> <study-dir>
-# `build` must write the site into a mounted folder (a cross-device rename once broke exactly this), and `serve` must answer with the pages of the study.
+# `build` must write the site into a mounted folder (a cross-device rename once broke exactly this), `typeset` must turn the first paper of the study into a PDF,
+# and `serve` must answer with the pages of the study.
 set -eu
 
 image="${1:?usage: smoke-image.sh <image> <study-dir>}"
@@ -28,6 +29,18 @@ ls "$out"/hypotheses/h-*/index.html >/dev/null || { echo "no hypothesis page was
 # The study's papers are read with `paperflow paper ...`: a CLI without those commands builds no paper page and reports the paper as unreadable.
 ls "$out"/papers/*/index.html >/dev/null || { echo "no paper page was built" >&2; exit 1; }
 if grep -q "A paper cannot be read" "$out/papers/index.html"; then echo "a paper of the study cannot be read" >&2; exit 1; fi
+
+echo "== typeset mode"
+paper="$(cd "$study" && ls -d papers/*/PAPER.yaml 2>/dev/null | head -n 1 | xargs -r dirname)"
+if [ -n "$paper" ]; then
+  docker run --rm -v "$out:/output" "$image" sh -c 'rm -rf /output/*'
+  docker run --rm -v "$study:/study:ro" -v "$out:/output" "$image" typeset "$paper"
+  for file in paper.typ paper.pdf notes.md; do
+    test -s "$out/$file" || { echo "typeset wrote no $file for $paper" >&2; exit 1; }
+  done
+else
+  echo "the study has no paper; skipped"
+fi
 
 echo "== serve mode"
 docker run -d --name "$name" -p "$port:8080" -v "$study:/study:ro" "$image" >/dev/null

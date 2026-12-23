@@ -52,8 +52,8 @@ export function spans(weights: readonly Weight[]): Span[] {
   return out
 }
 
-/** Cuts the page at its `##` headings, outside code fences. Whatever comes before the first one stays where it is. */
-export function renderBlocks(body: string): string {
+/** Cuts the page at its `##` headings, outside code fences. Whatever comes before the first one stays where it is. With `stack`, every section takes the full width, one under the other. */
+export function renderBlocks(body: string, options: { stack?: boolean } = {}): string {
   const lines = body.split("\n")
   const starts: number[] = []
   let fence: string | undefined
@@ -78,7 +78,7 @@ export function renderBlocks(body: string): string {
     else groups.push(group)
   })
   const weights = groups.map((g) => weightOf(g.slice(g.indexOf("\n") + 1)))
-  const widths = spans(weights)
+  const widths = options.stack ? weights.map((): Span => "full") : spans(weights)
   const made = groups.map((group, i) => {
     // The anchors leave the headings (the first one names the section); a heading merged in from above keeps the section it opens.
     let id: string | undefined
