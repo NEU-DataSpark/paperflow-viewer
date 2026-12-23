@@ -3,7 +3,7 @@
 #   ghcr.io/paperflow-org/paperflow-viewer:sha-...  every main build
 #   ghcr.io/paperflow-org/paperflow-viewer:1.2.3, 1.2, latest   a tag v1.2.3
 # The image builds the Paperflow CLI from its repository, not from npm, so it can follow an unreleased commit. PAPERFLOW_REF pins that build to a commit; change it
-# deliberately when the viewer should follow a newer CLI.
+# deliberately when the viewer should follow a newer CLI, and whenever paperflow-demo starts to use something the pinned CLI does not know: the smoke test reads that study.
 name: Publish image
 
 on:
@@ -15,7 +15,7 @@ on:
 
 env:
   IMAGE: ghcr.io/paperflow-org/paperflow-viewer
-  PAPERFLOW_REF: 99c7a5267a4aeff125fbdddc508d7adca80d6115
+  PAPERFLOW_REF: 63abb674fe41b7ec3f6a99d1319df5c75ccf186c
 
 permissions:
   contents: read
