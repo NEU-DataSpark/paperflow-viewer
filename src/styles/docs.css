@@ -105,6 +105,26 @@
   --h: 95;
   --k: 1;
 }
+/* The history of a paper: the state of a revision item, and the class of a change as paperflow paper status reports it. */
+:is(.pf-badge, .pf-chip):is(.pf-planned, .pf-in_progress) {
+  --h: 95;
+  --k: 1;
+}
+:is(.pf-badge, .pf-chip):is(.pf-modified, .pf-dirty) {
+  --h: 55;
+  --k: 1;
+}
+:is(.pf-badge, .pf-chip).pf-added {
+  --h: 310;
+  --k: 1;
+}
+:is(.pf-badge, .pf-chip).pf-newly_used {
+  --h: 250;
+  --k: 1;
+}
+:is(.pf-badge, .pf-chip):is(.pf-internal, .pf-dropped, .pf-removed, .pf-unchanged, .pf-unclassed) {
+  border-style: dashed;
+}
 /* A test that meets its threshold is a reading of the data, not a verdict, so it takes the lineage blue. */
 :is(.pf-badge, .pf-chip).pf-met {
   --h: 250;

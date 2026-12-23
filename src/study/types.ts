@@ -283,6 +283,41 @@ export interface PaperReview {
   resolved_in?: string
 }
 
+/** A change an item lists, classed by `paperflow paper status` against the version its revision starts from, and what lies downstream of it. The viewer never classes a change itself. */
+export interface PaperChange {
+  ref: string
+  /** `added`, `newly_used`, `modified`, `unchanged`, `removed` or `unused`; null when the CLI could not class it. */
+  class: string | null
+  downstream: string[]
+}
+
+/** One work item of a revision: why a change was made (`internal` reasons are not published), the comments it answers and what it changed. */
+export interface PaperRevisionItem {
+  id: string
+  status: string
+  visibility: string
+  owner?: string
+  comments: string[]
+  reason: string
+  changes: PaperChange[]
+}
+
+/** The work from one snapshot (`from`) to the next (`version`). `open` is the one being worked on. */
+export interface PaperRevision {
+  version: string
+  from: string
+  open: boolean
+  items: PaperRevisionItem[]
+}
+
+/** One snapshot in the history: the tag that pins it in Git when there is one, and whether it was forced over uncommitted changes. */
+export interface PaperVersion {
+  version: string
+  based_on: string | null
+  dirty: boolean
+  tag: string | null
+}
+
 /** A paper that was read. It sits beside the studies it draws on and the viewer never writes to it. */
 export interface PaperModel {
   /** Absolute path of the paper root (has PAPER.yaml). */
@@ -309,6 +344,10 @@ export interface PaperModel {
   snapshots: string[]
   snapshot: string | null
   changedSinceSnapshot: string[]
+  /** The snapshots and the revisions between them, from `paper status`; undefined with a CLI older than revisions. */
+  history?: { snapshots: PaperVersion[]; revisions: PaperRevision[] }
+  /** The version each comment was settled in, derived by the CLI from the revisions. */
+  settled: Record<string, string>
   issues: Issue[]
 }
 

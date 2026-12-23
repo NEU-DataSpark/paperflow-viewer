@@ -1,6 +1,6 @@
 import { cell, esc } from "./format.ts"
 import { badge, clip, code, demote, note, productBlock, prose, reportBlocks, slug, table, type Context, type Page } from "./pages.ts"
-import type { HypothesisData, Obj, PaperModel, PaperSection, ProductData, SectionData, SourceData } from "./types.ts"
+import type { HypothesisData, Obj, PaperChange, PaperModel, PaperReview, PaperRevision, PaperRevisionItem, PaperSection, ProductData, SectionData, SourceData } from "./types.ts"
 
 // The pages of the papers that draw on the study, built like the pages of the study: an index, one page per paper, and one page per part of it.
 //   papers/index              every paper, and the papers that could not be read
@@ -8,6 +8,7 @@ import type { HypothesisData, Obj, PaperModel, PaperSection, ProductData, Sectio
 //   papers/<paper>/read       the full text: every section in the order of the outline, numbered citations and a list of references, ready to print
 //   papers/<paper>/<ps-id>    one section: where its text comes from, what it answers and uses, and the text, with numbers and citations read from the study
 //   papers/<paper>/reviews    the review comments
+//   papers/<paper>/history    the snapshots, the comments on each and the revisions between them, as `paperflow paper status` reports them
 //   papers/<paper>/materials  what the paper takes from the studies, sorted by role
 // A paper never changes the study and the viewer never changes the paper: the pages arrange what the records say.
 // This file and pages.ts import each other; nothing here runs before pages.ts has loaded.
@@ -185,6 +186,7 @@ function paperPage(ctx: Context, paper: PaperModel): Page {
     "",
     `- [Full text](${ctx.url(path(paper, "read"))}): the whole paper on one page, ready to print or save as PDF`,
     `- [Review comments](${ctx.url(path(paper, "reviews"))}): ${count(paper.reviews.length, "comment")}, ${pending} pending${paper.reviews.some((r) => r.reviewer === "ai") ? `, ${paper.reviews.filter((r) => r.reviewer === "ai").length} from AI reviewers` : ""}`,
+    `- [History](${ctx.url(path(paper, "history"))}): ${count(paper.snapshots.length, "snapshot")}${paper.history ? `, ${count(paper.history.revisions.length, "revision")}` : ""}, and the comments and items between them`,
     `- [Materials](${ctx.url(path(paper, "materials"))}): ${count(paper.materials.length, "item")} taken from the studies`,
     "",
   )
@@ -216,12 +218,112 @@ function aiNote(paper: PaperModel): string {
   return ` ${count(ai.length, "comment")} came from AI reviewers (a battle test with \`paperflow paper ai-review\`), ${pending} of them pending; they are answered like a person's.`
 }
 
+// --- Revisions -------------------------------------------------------------------------------------------------------------------------------
+
+/** The items, in any revision, that answer a comment. */
+const itemsOf = (paper: PaperModel, comment: string): { revision: PaperRevision; item: PaperRevisionItem }[] =>
+  (paper.history?.revisions ?? []).flatMap((revision) => revision.items.filter((i) => i.comments.includes(comment)).map((item) => ({ revision, item })))
+
+const revisionAnchor = (version: string) => `revision-${slug(version)}`
+
+/** A listed change: the object or section, its class, and what lies downstream of it. */
+function change(ctx: Context, paper: PaperModel, c: PaperChange): string {
+  const then = c.downstream.length > 0 ? ` (then ${c.downstream.map((d) => ref(ctx, paper, d)).join(", ")})` : ""
+  return `${ref(ctx, paper, c.ref)} ${badge(c.class ?? "unclassed")}${then}`
+}
+
+const itemBadges = (item: PaperRevisionItem) => `${badge(item.status)}${item.visibility === "internal" ? ` ${badge("internal")}` : ""}`
+
+/** The item that answers a comment, linked to its revision on the history page. */
+function answeredBy(ctx: Context, paper: PaperModel, r: PaperReview): string {
+  const found = itemsOf(paper, r.id)
+  if (found.length === 0) return "-"
+  return found.map(({ revision, item }) => `[${esc(item.id)} in ${esc(revision.version)}](${ctx.url(path(paper, "history"))}#${revisionAnchor(revision.version)}) ${itemBadges(item)}`).join("<br>")
+}
+
+/** What changed for a comment: the changes of its items, or the `changes` an older comment recorded itself. */
+function changesOf(ctx: Context, paper: PaperModel, r: PaperReview): string {
+  const listed = itemsOf(paper, r.id).flatMap(({ item }) => item.changes)
+  if (listed.length > 0) return listed.map((c) => change(ctx, paper, c)).join("<br>")
+  return refs(ctx, paper, r.changes)
+}
+
+/** The version the revisions settle a comment in; an older comment's own `resolved_in` only when no revision settles it. */
+function settledCell(paper: PaperModel, r: PaperReview): string {
+  const settled = paper.settled[r.id]
+  if (settled) return cell(settled)
+  return r.resolved_in ? `${cell(r.resolved_in)} (recorded)` : "-"
+}
+
+/** One revision: its items, each with its reason, the comments it answers and what it changed. */
+function revisionBlock(ctx: Context, paper: PaperModel, revision: PaperRevision): string[] {
+  const out = [`## Revision ${esc(revision.version)}${revision.open ? " (open)" : ""} {#${revisionAnchor(revision.version)}}`, ""]
+  out.push(`<p class="pf-status">The work from ${esc(revision.from)} to ${esc(revision.version)}${revision.open ? ", not snapshotted yet" : ""}: ${count(revision.items.length, "item")}.</p>`, "")
+  if (revision.items.length === 0) return [...out, "_No items._", ""]
+  out.push(
+    table(
+      ["Item", "State", "Reason", "Answers", "Changes", "Owner"],
+      revision.items.map((i) => [
+        code(i.id),
+        itemBadges(i),
+        cell(i.reason),
+        i.comments.length > 0 ? i.comments.map(code).join(", ") : "-",
+        i.changes.length > 0 ? i.changes.map((c) => change(ctx, paper, c)).join("<br>") : "-",
+        cell(i.owner ?? "-"),
+      ]),
+    ),
+    "",
+  )
+  return out
+}
+
+/** The comments on one version. */
+function commentsOn(ctx: Context, paper: PaperModel, version: string): string[] {
+  const on = paper.reviews.filter((r) => r.on === version)
+  if (on.length === 0) return []
+  return [
+    `Comments on ${esc(version)}:`,
+    "",
+    table(
+      ["Comment", "Reviewer", "Gist", "Disposition", "Item"],
+      on.map((r) => [code(r.id), r.reviewer === "ai" ? `${cell(r.label ?? "-")} ${badge("ai")}` : cell(r.label ?? "-"), cell(r.gist), badge(r.disposition), answeredBy(ctx, paper, r)]),
+    ),
+    "",
+  ]
+}
+
+/** The paper's history, oldest first: each snapshot, the comments on it, and the revision that answered them, up to the version being worked on. */
+function historyPage(ctx: Context, paper: PaperModel, order: number): Page {
+  const out: string[] = [
+    "How the paper came to be: each snapshot, the comments on it, and the revision that answered them. Every item gives a reason; an `internal` one is the Author's own record and is left out of the export. Each change is classed by `paperflow paper status` against the version its revision starts from: an `added` object did not exist in the study then, so it is work done after the results and the review were known.",
+    "",
+  ]
+  const history = paper.history
+  if (!history) {
+    out.push(note("note", "No history from this Paperflow.", "The Paperflow CLI in use does not report revisions. Update it to see the work between snapshots."), "")
+    if (paper.snapshots.length > 0) out.push(`Snapshots: ${paper.snapshots.map(esc).join(", ")}.`, "")
+  } else if (history.snapshots.length === 0 && history.revisions.length === 0) out.push("_No snapshot yet. The history starts with the first one, `paperflow paper snapshot`._")
+  else {
+    const revisions = new Map(history.revisions.map((r) => [r.version, r]))
+    for (const s of history.snapshots) {
+      const revision = revisions.get(s.version)
+      if (revision) out.push(...revisionBlock(ctx, paper, revision))
+      const facts = [s.tag ? `tagged <code>${esc(s.tag)}</code>` : "not tagged in Git", ...(s.based_on ? [`based on ${esc(s.based_on)}`] : [])]
+      out.push(`## ${esc(s.version)} {#${slug(s.version)}}`, "", `<p class="pf-status">${badge("snapshot")}${s.dirty ? ` ${badge("dirty")}` : ""} ${facts.join(" · ")}</p>`, "")
+      if (s.dirty) out.push(note("caution", "Forced over uncommitted changes.", "No commit holds what this snapshot recorded, so Git cannot bring this version back exactly."), "")
+      out.push(...commentsOn(ctx, paper, s.version))
+    }
+    for (const r of history.revisions.filter((r) => !history.snapshots.some((s) => s.version === r.version))) out.push(...revisionBlock(ctx, paper, r))
+  }
+  return { id: path(paper, "history"), title: `History of ${paper.title}`, label: "History", order, body: out.join("\n") }
+}
+
 function reviewsPage(ctx: Context, paper: PaperModel, order: number): Page {
   const body =
     paper.reviews.length === 0
       ? "_No review comments yet._"
       : table(
-          ["Comment", "On", "Reviewer", "Gist", "Concerns", "Disposition", "Response", "Changes", "Resolved in"],
+          ["Comment", "On", "Reviewer", "Gist", "Concerns", "Disposition", "Response", "Item", "Changes", "Settled in"],
           paper.reviews.map((r) => [
             code(r.id),
             cell(r.on ?? "-"),
@@ -230,8 +332,9 @@ function reviewsPage(ctx: Context, paper: PaperModel, order: number): Page {
             refs(ctx, paper, r.concerns),
             badge(r.disposition),
             cell(r.response ?? "-"),
-            refs(ctx, paper, r.changes),
-            cell(r.resolved_in ?? "-"),
+            answeredBy(ctx, paper, r),
+            changesOf(ctx, paper, r),
+            settledCell(paper, r),
           ]),
         )
   return {
@@ -407,7 +510,7 @@ export async function paperPages(ctx: Context): Promise<Page[]> {
     pages.push(paperPage(ctx, paper), await readPage(ctx, paper, 1))
     let order = 2
     for (const s of paper.sections) pages.push(await sectionPage(ctx, paper, s, order++))
-    pages.push(reviewsPage(ctx, paper, order++), materialsPage(ctx, paper, order))
+    pages.push(reviewsPage(ctx, paper, order++), historyPage(ctx, paper, order++), materialsPage(ctx, paper, order))
   }
   return pages
 }

@@ -148,6 +148,7 @@ await test("a paper gets an index, a page for each section, its reviews and its 
     "papers/demo-paper/ps-2",
     "papers/demo-paper/ps-3",
     "papers/demo-paper/reviews",
+    "papers/demo-paper/history",
     "papers/demo-paper/materials",
   ])
     assert.ok(ids.includes(id), id)
@@ -234,6 +235,49 @@ await test("review comments and materials link into the study, and a pending rev
   assert.match(reviews, /\[PS-3\]\(\/papers\/demo-paper\/ps-3\/\)/)
   assert.match(pages.get("papers/demo-paper/materials").body, /The table/)
   assert.doesNotMatch(reviews, /AI reviewers/)
+})
+
+await test("the history of a paper shows each snapshot, the comments on it and the revision that answered them, internal items marked", async () => {
+  const pages = new Map((await buildPages(await loadStudy(fixture({ revisions: true })))).map((p) => [p.id, p]))
+  const history = pages.get("papers/demo-paper/history").body
+  const at = (text) => history.indexOf(text)
+  // v1, its comments, the revision to v2, v2, its comments, then the open revision.
+  const order = ["## v1 {#v1}", "Comments on v1", "## Revision v2 {#revision-v2}", "## v2 {#v2}", "Comments on v2", "## Revision v3 (open) {#revision-v3}"].map(at)
+  assert.ok(
+    order.every((n) => n >= 0),
+    String(order),
+  )
+  assert.deepEqual(
+    order,
+    [...order].sort((a, b) => a - b),
+  )
+  assert.match(history, /tagged <code>paper\/demo-paper\/v1<\/code>/)
+  assert.match(history, /not tagged in Git/)
+  assert.match(history, /pf-dirty/)
+  assert.match(history, /Forced over uncommitted changes/)
+  assert.match(history, /The reviewer asked for a source\./)
+  assert.match(history, /<span class="pf-badge pf-added">added<\/span> \(then \[PS-1\]\(\/papers\/demo-paper\/ps-1\/\)\)/)
+  assert.match(history, /Tidied the wording\. \|/)
+  assert.match(history, /`A-2` \| <span class="pf-badge pf-done">done<\/span> <span class="pf-badge pf-internal">internal<\/span>/)
+  assert.match(history, /\| alice \|/)
+
+  const reviews = pages.get("papers/demo-paper/reviews").body
+  assert.match(reviews, /\[A-1 in v2\]\(\/papers\/demo-paper\/history\/#revision-v2\)/)
+  assert.match(reviews, /\[A-1 in v3\]\(\/papers\/demo-paper\/history\/#revision-v3\) <span class="pf-badge pf-planned">planned<\/span>/)
+  assert.match(reviews, /\| v2 \|$/m)
+  assert.match(pages.get("papers/demo-paper/index").body, /\[History\]\(\/papers\/demo-paper\/history\/\): 2 snapshots, 2 revisions/)
+})
+
+await test("a paper read with a CLI older than revisions still gets a history page, which says so", async () => {
+  const pages = new Map((await buildPages(await loadStudy(fixture({ paper: true })))).map((p) => [p.id, p]))
+  assert.match(pages.get("papers/demo-paper/history").body, /does not report revisions/)
+  assert.match(pages.get("papers/demo-paper/reviews").body, /\| - \| - \| - \|$/m)
+})
+
+await test("a hostile reason is escaped on the history page", async () => {
+  const pages = await buildPages(await loadStudy(fixture({ revisions: true, hostile: true })))
+  const history = pages.find((p) => p.id === "papers/demo-paper/history").body
+  assert.doesNotMatch(history, /<img/)
 })
 
 await test("a comment from an AI reviewer is marked as one, with the program and model that played it", async () => {

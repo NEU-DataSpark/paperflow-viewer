@@ -5,9 +5,10 @@ import { join } from "node:path"
 
 /**
  * A small study on disk and a stand-in for the Paperflow CLI that answers `--json` from fixed data, so the tests do not need the real CLI.
+ * `revisions` gives the paper a second snapshot, comments on both and the revisions between them (implies `paper`).
  * `legacy` makes the stand-in an older CLI without the `schedule` command; `noTeam` makes the schedule name no team; `brokenTeam` makes it report a team file that cannot be read.
  */
-export function fixture({ hostile = false, paper = false, legacy = false, noTeam = false, brokenTeam = false } = {}) {
+export function fixture({ hostile = false, paper = false, revisions = false, legacy = false, noTeam = false, brokenTeam = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), "viewer-study-"))
   writeFileSync(join(root, "STUDY.yaml"), "name: demo\ntitle: Demo study\npurpose: A study for tests\nlanguage: en\n")
   mkdirSync(join(root, "products", "P-001"), { recursive: true })
@@ -171,7 +172,7 @@ export function fixture({ hostile = false, paper = false, legacy = false, noTeam
   }
   // A paper that draws on this study: `studies: {demo: ../..}` is the attached study.
   const paperAnswers = {}
-  if (paper) {
+  if (paper || revisions) {
     const dir = join(root, "papers", "demo-paper")
     mkdirSync(join(dir, "reviews"), { recursive: true })
     mkdirSync(join(dir, "snapshots"), { recursive: true })
@@ -209,6 +210,43 @@ export function fixture({ hostile = false, paper = false, legacy = false, noTeam
       changedSinceSnapshot: ["PS-2"],
       errors: 0,
       warnings: 1,
+    }
+    if (revisions) {
+      writeFileSync(join(dir, "snapshots", "v2.yaml"), "schema_version: '1.1'\nversion: v2\nbased_on: v1\nobjects: []\nsections: []\ndirty: true\n")
+      writeFileSync(
+        join(dir, "reviews", "V-002.yaml"),
+        `id: V-002\nschema_version: '1.0'\non: v1\nlabel: R2\ngist: Show the sources.\nconcerns: [PS-1]\ndisposition: addressed\nresponse: Added one.\n`,
+      )
+      writeFileSync(join(dir, "reviews", "V-003.yaml"), "id: V-003\nschema_version: '1.0'\non: v2\nlabel: R1\ngist: Recheck the table.\nconcerns: [demo:P-001]\ndisposition: pending\n")
+      Object.assign(paperAnswers.status, {
+        snapshot: "v2",
+        settled: { "V-002": "v2" },
+        history: {
+          snapshots: [
+            { version: "v1", based_on: null, dirty: false, tag: "paper/demo-paper/v1" },
+            { version: "v2", based_on: "v1", dirty: true, tag: null },
+          ],
+          revisions: [
+            {
+              version: "v2",
+              from: "v1",
+              open: false,
+              items: [
+                {
+                  id: "A-1",
+                  status: "done",
+                  visibility: "public",
+                  comments: ["V-002"],
+                  reason: hostile ? "<img src=x onerror=alert(3)>" : "The reviewer asked for a source.",
+                  changes: [{ ref: "demo:S-001", class: "added", downstream: ["PS-1"] }],
+                },
+                { id: "A-2", status: "done", visibility: "internal", comments: [], reason: "Tidied the wording.", changes: [{ ref: "PS-3", class: "modified", downstream: [] }] },
+              ],
+            },
+            { version: "v3", from: "v2", open: true, items: [{ id: "A-1", status: "planned", visibility: "internal", owner: "alice", comments: ["V-003"], reason: "Rerun the table.", changes: [] }] },
+          ],
+        },
+      })
     }
     paperAnswers.validate = { issues: [{ code: "W-UNVERIFIED", severity: "warning", id: "demo:S-001", file: "text.md", message: "demo:S-001 is cited in PS-1 but its source is not verified" }] }
   }

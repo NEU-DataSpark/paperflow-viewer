@@ -6,7 +6,7 @@ import { parse } from "yaml"
 
 import { failure, json, pool, type CliOptions } from "./cli.ts"
 import { splitText } from "./text.ts"
-import type { Issue, PaperBlock, PaperModel, PaperProblem, PaperReview, PaperSection } from "./types.ts"
+import type { Issue, PaperBlock, PaperModel, PaperProblem, PaperReview, PaperRevision, PaperSection, PaperVersion } from "./types.ts"
 
 // Reads the papers that draw on the mounted study. A paper is a separate root (PAPER.yaml) that never writes to the studies it reads, so it is read like the study: through the Paperflow CLI (`paper status` and `paper validate`, with `--json`)
 // and a few plain files (the outline, the scope, the paper's own text, the review comments). It never throws: a broken paper is a problem to show, not a crash.
@@ -67,6 +67,41 @@ interface Status {
   sections: { id: string; title: string; kind: string; content: PaperSection["content"]; written: boolean }[]
   snapshot: string | null
   changedSinceSnapshot: string[] | null
+  /** Since Paperflow has revisions; an older CLI prints neither. */
+  history?: { snapshots?: unknown; revisions?: unknown }
+  settled?: Record<string, unknown>
+}
+
+const optText = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined)
+
+/** The history as `paper status` prints it, kept to the fields the pages use. Entries without a version are left out. */
+function historyOf(value: Status["history"]): PaperModel["history"] {
+  if (!value || typeof value !== "object") return undefined
+  const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === "object") : [])
+  const snapshots: PaperVersion[] = list(value.snapshots).flatMap((s) =>
+    typeof s.version === "string" ? [{ version: s.version, based_on: optText(s.based_on) ?? null, dirty: s.dirty === true, tag: optText(s.tag) ?? null }] : [],
+  )
+  const revisions: PaperRevision[] = list(value.revisions).flatMap((r) =>
+    typeof r.version === "string"
+      ? [
+          {
+            version: r.version,
+            from: optText(r.from) ?? "",
+            open: r.open === true,
+            items: list(r.items).map((i) => ({
+              id: optText(i.id) ?? "",
+              status: optText(i.status) ?? "planned",
+              visibility: optText(i.visibility) ?? "internal",
+              ...(typeof i.owner === "string" ? { owner: i.owner } : {}),
+              comments: strings(i.comments),
+              reason: optText(i.reason) ?? "",
+              changes: list(i.changes).map((c) => ({ ref: optText(c.ref) ?? "", class: optText(c.class) ?? null, downstream: strings(c.downstream) })),
+            })),
+          },
+        ]
+      : [],
+  )
+  return { snapshots, revisions }
 }
 
 interface OutlineSection {
@@ -168,6 +203,8 @@ async function readPaper(options: CliOptions, dir: string, root: string): Promis
     snapshots,
     snapshot: status.value.snapshot ?? null,
     changedSinceSnapshot: [...changed].sort(),
+    history: historyOf(status.value.history),
+    settled: Object.fromEntries(Object.entries(status.value.settled ?? {}).flatMap(([id, v]) => (typeof v === "string" ? [[id, v]] : []))),
     issues: validate.value?.issues ?? [{ code: "VIEWER", severity: "error", message: failure(validate.result, "paper validate") }],
   }
 }
