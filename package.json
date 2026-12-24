@@ -16,7 +16,7 @@
     "sync:metamodel": "node scripts/sync-metamodel.mjs",
     "check:metamodel": "node scripts/sync-metamodel.mjs --check",
     "install:local": "sh scripts/install-local.sh",
-    "test": "node --test \"tests/*.test.mjs\"",
+    "test": "node --test --import ./tests/tmp.mjs \"tests/*.test.mjs\"",
     "typeset": "node src/typeset/main.ts",
     "prepare": "git rev-parse --is-inside-work-tree >/dev/null 2>&1 && git config core.hooksPath .githooks || true"
   },
