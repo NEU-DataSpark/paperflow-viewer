@@ -141,7 +141,7 @@ Sizes inside the map are in SVG pixels and scale with zoom, which is why the far
 
 ## Layout
 
-The map is six fixed columns, left to right: sources (184px), hypotheses (248px), questions (232px), data (204px), products (184px), report (244px), with 60px between columns and 16px between rows, each column centred on the tallest. Cards are 88px tall, hypothesis cards 142px, with 12px inner padding.
+The map is six fixed columns, left to right: sources (184px), hypotheses (248px), questions (232px), data (204px), products (184px), report (244px), plus, only when the study records innovations, innovations (204px) between sources and hypotheses, with 60px between columns and 16px between rows, each column centred on the tallest. Cards are 88px tall, hypothesis cards 142px, with 12px inner padding. Inside a column, a card derived from another (data) stands under it, 22px in for each step (four at most) with its right side kept on the column edge, joined by an elbow with a 5px corner; a second source of the same card is joined round the left side of the column.
 
 Floating panels sit over the canvas: the title, status and find bar top left, the inspector and stage list on the right (23rem), zoom controls bottom right, the minimap bottom left (184 by 112px). The view fits the free area between them. Below 760px the panels stack under the map and the minimap is hidden.
 
@@ -158,21 +158,24 @@ Flat. Structure comes from 1px borders and tonal layering of canvas, panel and p
 
 ## Shapes
 
-Cards 10px, floating panels 12px, controls 8px, chips and gap pills fully round. Borders are 1.5px on cards, 2.2px when a gap takes the border, 3 to 3.5px for hover, focus and pinned. A stale product's border is dashed (`6 4`); a dashed line between a question and a product means the product answers it.
+Cards 10px, floating panels 12px, controls 8px, chips and gap pills fully round. Borders are 1.5px on cards, 2.2px when a gap takes the border, 3 to 3.5px for hover, focus and pinned. A stale product's border is dashed (`6 4`); a dashed line between a question and a product means the product answers it (drawn only when no data leads there).
 
 ## Components
 
 ### Cards
-A white-in-light, panel-in-dark rectangle; a hypothesis card is tinted by verdict and carries a solid verdict chip, a seven-segment stage track (done solid, current in lineage cyan, ahead outlined), the stage, the next skill and the counts of questions, data and products below it. Other cards carry id, title, a one-line info and a gap pill. States: hover and focus thicken the border, pinned and matched are ringed in lineage cyan, non-matches fade to 0.16, outside the lit lineage 0.18.
+A white-in-light, panel-in-dark rectangle; a hypothesis card is tinted by verdict and carries a solid verdict chip, a seven-segment stage track (eight when the hypothesis has the innovation step) (done solid, current in lineage cyan, ahead outlined), the stage, the next skill and the counts of questions, data and products below it. Other cards carry id, title, a one-line info and a gap pill. States: hover and focus thicken the border, pinned and matched are ringed in lineage cyan, non-matches fade to 0.16, outside the lit lineage 0.18.
 
 ### The paper block
 A paper is a document that draws on the study, so it is not a seventh column of the lineage. It stands in a frame (dashed border, a `PAPER` label in the style of a column label) to the right of the report, set apart by a gap twice the width of a column gap. Its cards are drawn like a document: square corners (6px), a bar of the lineage cyan on the left, no verdict, no stage track; the card of the paper is 232 x 118 and each section is 232 x 58, stacked tight and in reading order. Lines from a section to the objects it takes, answers and uses are dotted and visible only while a card on either end is lit.
+
+### The poster block
+A poster stands in a frame of its own (`POSTER` label) under the papers, in the same block beside the lineage. It is one card, drawn like the card of a paper: title, number of panels, snapshot, event. Lines from the hypotheses, products and sources it shows or cites are dotted and visible only while a card on either end is lit; as everywhere, a line that a longer path covers is left out, and the card names every reference.
 
 ### Find
 A 2.25rem box with a magnifier icon, the `F` key hint, a live count and a clear button; below it filter chips (has gaps, stale, in progress; pressed uses the accent). The results list shows id, title and kind, and a second line with the reason when the id or title does not show it; matched words are underlined in lineage cyan. Keyboard: ArrowUp/Down to move, Enter to pick, Escape to close, then clear.
 
 ### Lineage lines
-Gray by default; for the focused card, the lines of what it reads from and what reads it turn lineage cyan and run in the direction of the data. Dashed lines join a question to the product that answers it.
+Gray by default; for the focused card, the lines of what it reads from and what reads it turn lineage cyan and run in the direction of the data. Dashed lines join a question to the product that answers it when no data leads there. Only direct steps are drawn: a line that a longer path already covers is left out.
 
 ### Inspector
 Kind and id, title, verdict and stage badges, downstream counts, next skill and reason, gaps, and buttons to the cards it comes from and feeds into. Changing the card fades the panel in over 220ms.
