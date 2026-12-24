@@ -29,7 +29,7 @@ The Viewer is the progress-and-relations map of a Paperflow study, built on the 
 - Reads the study through the Paperflow CLI (`--json`) and a few plain files; never writes to the study.
 - Today (current state, not the target): an Astro + Starlight docs site with one menu entry per research stage (Overview, Sources, Hypotheses, Data, Rules, Products, Verdicts, Report). The Overview has a lineage graph (SVG, hover/focus highlights what a node depends on and what depends on it, select opens its page) and a table of the stage of each hypothesis with its next skill and the reason.
 - Team and Schedule pages show who is assigned each stage, the planned and recorded dates, and a timeline. The Viewer alone marks a stage `overdue` or `late`, comparing the plan's dates with the day it renders; the CLI's output does not depend on the day.
-- Papers (`paperflow paper ...`) that draw on the study are shown too, as a block of their own beside the map and a group of pages in the menu: a paper is a document that rests on the study, not a stage of it.
+- Papers (`paperflow paper ...`) and posters (`paperflow poster ...`) that draw on the study are shown too, as a block of their own beside the map and groups of pages in the menu: they are documents that rest on the study, not stages of it.
 - Used on a desktop browser with a wide screen (confirmed). Tablet and phone only need to stay usable.
 
 ## Capabilities and Constraints
@@ -56,7 +56,7 @@ Undecided:
 Name: Paperflow Viewer, part of the Paperflow family. Voice (confirmed): a practical tool for researchers and readers. It is deliberately not styled as a solemn scientific publication.
 
 ## Evidence on Hand
-- A demo study to attach: `repos/paperflow-demo`, and `repos/paperflow-demo-asr-compressed-audio`.
+- Studies to attach: `repos/paperflow-demo` (demo) and `repos/research-asr-compressed-audio`.
 - Current behavior and pages are described in `README.md` and `AGENTS.md`.
 - No user testimonials, usage data or research on the audience exist in the repository. Do not invent any.
 
