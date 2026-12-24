@@ -57,6 +57,8 @@ ENV STUDY_DIR=/study \
   PAPERFLOW_BIN=/usr/local/bin/paperflow \
   TYPST_BIN=/usr/local/bin/typst \
   PORT=8080
+# The CLI asks Git about the study, its papers and posters; without `git` it reports them as not under Git (W-NO-GIT). The mount may belong to another user (rootless Podman), so /study is marked safe.
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/* && git config --system --add safe.directory "${STUDY_DIR}"
 COPY --from=cli /opt/paperflow/dist /opt/paperflow/dist
 COPY --from=cli /opt/paperflow/node_modules /opt/paperflow/node_modules
 COPY --from=cli /opt/paperflow/package.json /opt/paperflow/package.json
