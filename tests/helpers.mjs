@@ -9,7 +9,7 @@ import { join } from "node:path"
  * `legacy` makes the stand-in an older CLI without the `schedule` command; `noTeam` makes the schedule name no team; `brokenTeam` makes it report a team file that cannot be read.
  * `poster` gives the study a poster in `posters/roadshow`, drawing on it as `demo`.
  */
-export function fixture({ hostile = false, paper = false, poster = false, revisions = false, legacy = false, noTeam = false, brokenTeam = false } = {}) {
+export function fixture({ hostile = false, paper = false, poster = false, revisions = false, legacy = false, noTeam = false, brokenTeam = false, innovation = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), "viewer-study-"))
   writeFileSync(join(root, "STUDY.yaml"), "name: demo\ntitle: Demo study\npurpose: A study for tests\nlanguage: en\n")
   mkdirSync(join(root, "products", "P-001"), { recursive: true })
@@ -126,6 +126,31 @@ export function fixture({ hostile = false, paper = false, poster = false, revisi
         blocks: [{ text: "text.md#r-1" }, { product: "P-001", as: "table" }],
       },
     },
+  }
+  // An innovation of H-001 that goes beyond S-001, and a waiver on a second, draft hypothesis.
+  if (innovation) {
+    objects["I-001"] = {
+      id: "I-001",
+      kind: "innovation",
+      file: "innovations/I-001.yaml",
+      data: {
+        id: "I-001",
+        title: hostile ? "<script>alert(6)</script>" : "Checked on floating point",
+        statement: "Nobody has counted the failures on this range.",
+        hypothesis: "H-001",
+        type: "advance",
+        status: "active",
+        search: [{ where: "OpenAlex", query: "associativity | floating point", date: "2026-11-30", by: "alice", result: "two close works" }],
+        prior_work: [{ source: "S-001", done: "States the law.", difference: "Counts where it fails." }],
+        assessment: { result: "not_done", by: "alice", date: "2026-11-30", reasons: "No count was found." },
+      },
+    }
+    objects["H-002"] = {
+      id: "H-002",
+      kind: "hypothesis",
+      file: "hypotheses/H-002.yaml",
+      data: { id: "H-002", title: "It replicates", lifecycle: "draft", innovation_waiver: { by: "alice", date: "2026-12-05", reason: "A replication." } },
+    }
   }
   const answers = {
     ls: { objects: Object.values(objects).map(({ id, kind, file, data }) => ({ id, kind, file, title: data.title ?? id })) },

@@ -9,6 +9,7 @@ import { themeHue } from "./theme.ts"
 
 /** The research cycle, in order. A hypothesis is at the earliest step that is not finished, as `paperflow status` reports it. */
 export const STAGES = [
+  { key: "innovation", label: "Innovation" },
   { key: "questions", label: "Questions" },
   { key: "rule", label: "Rule" },
   { key: "data", label: "Data" },
@@ -20,10 +21,14 @@ export const STAGES = [
 
 export const stageName = (key: string) => STAGES.find((s) => s.key === key)?.label ?? key
 
+/** The steps the track of one hypothesis shows: the innovation step only when its records have it (see graph.ts). */
+export const stagesOf = (innovation: boolean | undefined) => (innovation ? STAGES : STAGES.filter((s) => s.key !== "innovation"))
+
 export const VERDICTS = ["supported", "refuted", "mixed", "not_supported", "inconclusive", "untested"]
 
 const KIND: Record<Column, string> = {
   source: "Source",
+  innovation: "Innovation",
   hypothesis: "Hypothesis",
   question: "Question",
   dataset: "Dataset",
@@ -31,6 +36,7 @@ const KIND: Record<Column, string> = {
   section: "Report section",
   paper: "Paper",
   paper_section: "Paper section",
+  poster: "Poster",
 }
 
 // Layout, in pixels.
@@ -42,8 +48,15 @@ const ROW_GAP = 16
 const SMALL = 88
 const TALL = 142
 
+// Within a column, what is derived from a card sits under it, one step in, joined by an elbow: the column reads as an outline.
+const INDENT = 22
+const MAX_INDENT = 4
+const STEM = 9
+const ENTRY = 14
+const CORNER = 5
+
 // A paper is a document of its own, so it does not take a seventh column of the lineage. It sits in a block to the right of the report, set apart by a wide gap and a frame:
-// the card of the paper on top and its sections below like the outline of a document, tight and in reading order.
+// the card of the paper on top and its sections below like the outline of a document, tight and in reading order. A poster is a document too: one card in a frame of its own, under the papers.
 const DOCK_GAP = 120
 const DOCK_PAD = 14
 const DOCK_CARD = 232
@@ -55,6 +68,7 @@ const PAPER_BLOCK_GAP = 28
 
 const COLUMNS: { column: Column; label: string; w: number }[] = [
   { column: "source", label: "SOURCES", w: 184 },
+  { column: "innovation", label: "INNOVATIONS", w: 204 },
   { column: "hypothesis", label: "HYPOTHESES", w: 248 },
   { column: "question", label: "QUESTIONS", w: 232 },
   { column: "dataset", label: "DATA", w: 204 },
@@ -62,9 +76,13 @@ const COLUMNS: { column: Column; label: string; w: number }[] = [
   { column: "section", label: "REPORT", w: 244 },
 ]
 
+/** The columns this study draws: the innovation column only when it records one. */
+const columnsOf = (data: GraphData) => COLUMNS.filter((c) => c.column !== "innovation" || data.nodes.some((n) => n.column === "innovation"))
+
 const slug = (text: string) => text.replace(/[^a-z0-9_-]+/gi, "-").toLowerCase()
-const heightOf = (n: GraphNode) => (n.column === "hypothesis" ? TALL : n.column === "paper" ? PAPER_HEAD : n.column === "paper_section" ? PAPER_ROW : SMALL)
-const isPaper = (n: GraphNode) => n.column === "paper" || n.column === "paper_section"
+const heightOf = (n: GraphNode) => (n.column === "hypothesis" ? TALL : n.column === "paper" || n.column === "poster" ? PAPER_HEAD : n.column === "paper_section" ? PAPER_ROW : SMALL)
+/** Papers and posters stand in the block beside the lineage, not in a column of it. */
+const isDocument = (n: GraphNode) => n.column === "paper" || n.column === "paper_section" || n.column === "poster"
 
 /** What the face of a node says about its gaps: the label of the only gap, or a count. */
 export const gapLabel = (n: GraphNode) => (n.gaps.length === 0 ? "" : n.gaps.length === 1 ? n.gaps[0]!.label : `${n.gaps.length} gaps`)
@@ -111,62 +129,102 @@ export interface MapBox {
 }
 
 export interface MapFrame {
-  /** The slug of the paper. */
-  paper: string
+  /** The slug of the paper or of the poster the frame holds. */
+  paper?: string
+  poster?: string
   x: number
   y: number
   w: number
   h: number
 }
 
-/** The starting position of every node: its column, stacked and centred on the tallest column. The papers go in a framed block after the last column, from the top, one frame for each. */
-export function layout(data: GraphData): { boxes: Map<string, MapBox>; frames: MapFrame[]; width: number; height: number } {
+/**
+ * The cards of one column in outline order: a card, then what is derived from it, then the next card. A card derived from several stands under the first of them;
+ * a loop in the records is entered once. Without edges inside the column the order does not change.
+ */
+function outline(nodes: GraphNode[], edges: GraphData["edges"]): { node: GraphNode; depth: number; parent?: string }[] {
+  const here = new Map(nodes.map((n) => [n.id, n]))
+  const inside = edges.filter((e) => here.has(e.from) && here.has(e.to))
+  const derived = new Set(inside.map((e) => e.to))
+  const seen = new Set<string>()
+  const out: { node: GraphNode; depth: number; parent?: string }[] = []
+  const visit = (node: GraphNode, depth: number, parent?: string) => {
+    if (seen.has(node.id)) return
+    seen.add(node.id)
+    out.push({ node, depth, parent })
+    for (const e of inside) if (e.from === node.id) visit(here.get(e.to)!, depth + 1, node.id)
+  }
+  for (const n of nodes) if (!derived.has(n.id)) visit(n, 0)
+  for (const n of nodes) visit(n, 0)
+  return out
+}
+
+/** The starting position of every node: its column, stacked and centred on the tallest column. The papers and then the posters go in a framed block after the last column, from the top, one frame for each. */
+export function layout(data: GraphData): { boxes: Map<string, MapBox>; tree: Set<string>; frames: MapFrame[]; width: number; height: number } {
   const xs = new Map<Column, number>()
   let x = MARGIN
-  for (const c of COLUMNS) {
+  const columns = columnsOf(data)
+  for (const c of columns) {
     xs.set(c.column, x)
     x += c.w + GAP
   }
   let width = x - GAP + MARGIN
-  const study = data.nodes.filter((n) => !isPaper(n))
-  const byColumn = new Map<Column, GraphNode[]>(COLUMNS.map((c) => [c.column, study.filter((n) => n.column === c.column)]))
+  const study = data.nodes.filter((n) => !isDocument(n))
+  const byColumn = new Map<Column, GraphNode[]>(columns.map((c) => [c.column, study.filter((n) => n.column === c.column)]))
   const stackHeight = (nodes: GraphNode[]) => nodes.reduce((sum, n) => sum + heightOf(n), 0) + Math.max(0, nodes.length - 1) * ROW_GAP
   const tallest = Math.max(0, ...[...byColumn.values()].map(stackHeight))
   const boxes = new Map<string, MapBox>()
-  for (const c of COLUMNS) {
+  /** The edges drawn as the elbow of an outline, as `from\0to`. */
+  const tree = new Set<string>()
+  for (const c of columns) {
     const nodes = byColumn.get(c.column) ?? []
     let y = TOP + (tallest - stackHeight(nodes)) / 2
-    for (const n of nodes) {
-      boxes.set(n.id, { x: xs.get(c.column)!, y, w: c.w, h: heightOf(n) })
+    for (const { node: n, depth, parent } of outline(nodes, data.edges)) {
+      // A step in narrows the card and keeps its right side, where the lines leave, on the edge of the column.
+      const indent = Math.min(depth, MAX_INDENT) * INDENT
+      boxes.set(n.id, { x: xs.get(c.column)! + indent, y, w: c.w - indent, h: heightOf(n) })
+      if (parent !== undefined && depth <= MAX_INDENT) tree.add(`${parent}\0${n.id}`)
       y += heightOf(n) + ROW_GAP
     }
   }
   let height = TOP + tallest + MARGIN
 
   const frames: MapFrame[] = []
-  const slugs = [...new Set(data.nodes.filter(isPaper).map((n) => n.paper ?? ""))]
-  if (slugs.length > 0) {
+  const slugs = [...new Set(data.nodes.filter((n) => n.column === "paper" || n.column === "paper_section").map((n) => n.paper ?? ""))]
+  const documents = [
+    ...slugs.map((paper) => ({ of: { paper }, nodes: data.nodes.filter((n) => isDocument(n) && n.column !== "poster" && (n.paper ?? "") === paper) })),
+    ...data.nodes.filter((n) => n.column === "poster").map((n) => ({ of: { poster: n.poster ?? "" }, nodes: [n] })),
+  ]
+  if (documents.length > 0) {
     const frameX = width - MARGIN + DOCK_GAP
     let y = TOP - 16
-    for (const slug of slugs) {
-      const nodes = data.nodes.filter((n) => isPaper(n) && (n.paper ?? "") === slug)
+    for (const { of, nodes } of documents) {
       let top = y + DOCK_LABEL
       for (const n of nodes) {
         boxes.set(n.id, { x: frameX + DOCK_PAD, y: top, w: DOCK_CARD, h: heightOf(n) })
         top += heightOf(n) + (n.column === "paper" ? ROW_GAP + 4 : PAPER_ROW_GAP)
       }
       const bottom = top - PAPER_ROW_GAP + DOCK_PAD
-      frames.push({ paper: slug, x: frameX, y, w: DOCK_CARD + 2 * DOCK_PAD, h: bottom - y })
+      frames.push({ ...of, x: frameX, y, w: DOCK_CARD + 2 * DOCK_PAD, h: bottom - y })
       y = bottom + PAPER_BLOCK_GAP
     }
     width = frameX + DOCK_CARD + 2 * DOCK_PAD + MARGIN
     height = Math.max(height, y - PAPER_BLOCK_GAP + MARGIN)
   }
-  return { boxes, frames, width, height }
+  return { boxes, tree, frames, width, height }
 }
 
-/** An edge leaves the right side of its source and enters the left side of its target. public/map.js draws it again with the same rule while a node is dragged. */
-export function edgePath(a: MapBox, b: MapBox): string {
+/**
+ * An edge leaves the right side of its source and enters the left side of its target. Between two cards of one column it goes down the step of the outline (`tree`)
+ * or, for a second source, round the left side of the column, so it never runs behind a card. public/map.js draws it again with the same rule while a node is dragged.
+ */
+export function edgePath(a: MapBox, b: MapBox, tree = false): string {
+  if (b.x < a.x + a.w && a.x < b.x + b.w) {
+    const y = b.y + ENTRY
+    const stem = a.x + STEM
+    if (tree && b.x >= stem + CORNER && y >= a.y + a.h + CORNER) return `M${num(stem)} ${num(a.y + a.h)} V${num(y - CORNER)} Q${num(stem)} ${num(y)} ${num(stem + CORNER)} ${num(y)} H${num(b.x)}`
+    return `M${num(a.x)} ${num(a.y + ENTRY)} H${num(Math.min(a.x, b.x) - STEM)} V${num(y)} H${num(b.x)}`
+  }
   const x1 = a.x + a.w
   const y1 = a.y + a.h / 2
   const y2 = b.y + b.h / 2
@@ -192,14 +250,15 @@ function anchor(n: GraphNode, box: MapBox, index: number, classes: string, style
 }
 
 /**
- * A card of a paper. The paper has one card and each section one, drawn like a document, not like a record of the study: a bar on the left, square corners, no verdict, no stage track.
- * The section card says its ID, its title, its kind and where its text comes from; the paper card says how much is written and where the snapshot stands.
+ * A card of a paper or of a poster. A paper has one card and each section one, a poster has one card; drawn like a document, not like a record of the study: a bar on the left, square corners, no verdict, no stage track.
+ * The section card says its ID, its title, its kind and where its text comes from; the paper card says how much is written and where the snapshot stands,
+ * and the poster card how many panels it has, its snapshot and its event.
  */
 function drawPaperNode(n: GraphNode, box: MapBox, index: number): string {
   const text = box.w - 2 * PAD - 4
   const x = PAD + 4
   const gaps = gapLabel(n)
-  const head = n.column === "paper"
+  const head = n.column !== "paper_section"
   const classes = ["pf-node", `pf-k-${n.column}`, "pf-plain", n.gaps.length > 0 ? `pf-has-gaps pf-t-${n.tone}` : ""].filter(Boolean).join(" ")
   const tag = n.tag ?? n.id
   const out: string[] = [anchor(n, box, index, classes), `<rect width="${box.w}" height="${box.h}" rx="6"/>`, `<rect class="pf-paper-bar" width="4" height="${box.h}" rx="2"/>`]
@@ -212,7 +271,7 @@ function drawPaperNode(n: GraphNode, box: MapBox, index: number): string {
   if (head) {
     wrapText(n.title, text, 2).forEach((line, i) => out.push(`<text class="pf-node-title" x="${x}" y="${42 + 15 * i}">${esc(line)}</text>`))
     out.push(`<text class="pf-node-info" x="${x}" y="${box.h - 28}">${esc(wrapText(n.info ?? "", text, 1)[0] ?? "")}</text>`)
-    const venue = n.facts?.find((f) => f.label === "Venue" && f.value !== "not set")
+    const venue = n.facts?.find((f) => (f.label === "Venue" || f.label === "Event") && f.value !== "not set")
     if (venue) out.push(`<text class="pf-node-info" x="${x}" y="${box.h - 11}">${esc(wrapText(venue.value, text, 1)[0] ?? "")}</text>`)
   } else {
     out.push(`<text class="pf-node-title" x="${x}" y="36">${esc(wrapText(n.title, text, 1)[0] ?? "")}</text>`)
@@ -224,7 +283,7 @@ function drawPaperNode(n: GraphNode, box: MapBox, index: number): string {
 
 /** Far, middle and close views of a card. public/map.js picks one by the zoom, and CSS fades between them: far shows only the name and the colour, middle the facts, close one more line. */
 function drawNode(n: GraphNode, box: MapBox, index: number): string {
-  if (isPaper(n)) return drawPaperNode(n, box, index)
+  if (isDocument(n)) return drawPaperNode(n, box, index)
   const text = box.w - 2 * PAD
   const gaps = gapLabel(n)
   const bad = n.tone === "bad"
@@ -253,10 +312,11 @@ function drawNode(n: GraphNode, box: MapBox, index: number): string {
     wrapText(n.title, text, 2).forEach((line, i) => out.push(`<text class="pf-node-title" x="${PAD}" y="${42 + 15 * i}">${esc(line)}</text>`))
     out.push(`</g>`)
     const stage = n.stage
-    const current = stage ? STAGES.findIndex((s) => s.key === stage.key) : -1
+    const steps = stagesOf(stage?.innovation)
+    const current = stage ? steps.findIndex((s) => s.key === stage.key) : -1
     if (stage && current >= 0) {
-      const sw = (text - (STAGES.length - 1) * 3) / STAGES.length
-      STAGES.forEach((s, i) => {
+      const sw = (text - (steps.length - 1) * 3) / steps.length
+      steps.forEach((_, i) => {
         const state = stage.key === "done" || i < current ? "done" : i === current ? "now" : "todo"
         out.push(`<rect class="pf-seg pf-seg-${state}" x="${num(PAD + i * (sw + 3))}" y="80" width="${num(sw)}" height="6" rx="3"/>`)
       })
@@ -287,7 +347,7 @@ function drawNode(n: GraphNode, box: MapBox, index: number): string {
 
 /** The map as one SVG. A group `pf-world` carries the pan and zoom that public/map.js sets; everything inside is in map coordinates. */
 export function drawMap(data: GraphData): string {
-  const { boxes, frames, width, height } = layout(data)
+  const { boxes, tree, frames, width, height } = layout(data)
   const out: string[] = []
   out.push(
     `<svg class="pf-map-svg pf-lod-mid pf-intro" xmlns="http://www.w3.org/2000/svg" data-w="${width}" data-h="${height}" role="group" aria-label="${esc(`Map of ${data.title}`)}">`,
@@ -296,33 +356,49 @@ export function drawMap(data: GraphData): string {
     `<rect class="pf-ground" x="-6000" y="-6000" width="12000" height="12000" fill="url(#pf-dots)"/>`,
   )
   let x = MARGIN
-  for (const c of COLUMNS) {
+  const columns = columnsOf(data)
+  for (const c of columns) {
     out.push(`<text class="pf-col" x="${x}" y="30">${c.label}</text>`)
     x += c.w + GAP
   }
-  // The frame of a paper sets it apart from the lineage: it is a document that draws on the study, not another step of it.
+  // The frame of a paper or a poster sets it apart from the lineage: it is a document that draws on the study, not another step of it.
   for (const f of frames)
     out.push(
-      `<g class="pf-dock" data-paper="${esc(f.paper)}"><rect x="${f.x}" y="${num(f.y)}" width="${f.w}" height="${num(f.h)}" rx="16"/><text class="pf-col" x="${f.x + DOCK_PAD}" y="${num(f.y + 22)}">PAPER</text></g>`,
+      `<g class="pf-dock" ${f.poster === undefined ? `data-paper="${esc(f.paper ?? "")}"` : `data-poster="${esc(f.poster)}"`}><rect x="${f.x}" y="${num(f.y)}" width="${f.w}" height="${num(f.h)}" rx="16"/><text class="pf-col" x="${f.x + DOCK_PAD}" y="${num(f.y + 22)}">${f.poster === undefined ? "PAPER" : "POSTER"}</text></g>`,
     )
   out.push(`<g class="pf-edges">`)
-  for (const e of data.edges)
+  for (const e of data.edges) {
+    const step = tree.has(`${e.from}\0${e.to}`)
     out.push(
-      `<path class="pf-edge${e.rel ? ` pf-edge-${e.rel}` : ""}" data-from="${esc(e.from)}" data-to="${esc(e.to)}"${e.rel ? ` data-rel="${e.rel}"` : ""} d="${edgePath(boxes.get(e.from)!, boxes.get(e.to)!)}"/>`,
+      `<path class="pf-edge${e.rel ? ` pf-edge-${e.rel}` : ""}" data-from="${esc(e.from)}" data-to="${esc(e.to)}"${e.rel ? ` data-rel="${e.rel}"` : ""}${step ? " data-tree" : ""} d="${edgePath(boxes.get(e.from)!, boxes.get(e.to)!, step)}"/>`,
     )
+  }
   out.push(`</g>`, `<g class="pf-nodes">`)
-  for (const n of data.nodes) out.push(drawNode(n, boxes.get(n.id)!, isPaper(n) ? COLUMNS.length : COLUMNS.findIndex((c) => c.column === n.column)))
+  // In the order of the layout, so the Tab key walks a column as it is seen.
+  const byId = new Map(data.nodes.map((n) => [n.id, n]))
+  for (const [id, box] of boxes) {
+    const n = byId.get(id)!
+    out.push(drawNode(n, box, isDocument(n) ? columns.length : columns.findIndex((c) => c.column === n.column)))
+  }
   out.push(`</g>`, `</g>`, `</svg>`)
   return out.join("\n")
 }
 
 /** The key to the colours and the stage track, as HTML. */
-export function mapLegend(papers = false): string {
+export function mapLegend(papers = false, posters = false, innovations = false): string {
   const swatches = VERDICTS.map((v) => `<li><span class="pf-swatch pf-v-${v}"></span>${esc(v.replace(/_/g, " "))}</li>`).join("")
-  const track = STAGES.map((s) => esc(s.label)).join(" · ")
-  return `<ul class="pf-legend-list" aria-label="Recorded verdict colours">${swatches}</ul><p class="pf-aside">Stage track on a hypothesis: ${track}. Filled segments are finished, the outlined one is where it stands.</p><p class="pf-aside">A solid line is lineage: hypothesis, its questions, the data a question needs, the data derived from it, the products built from it. A dashed line joins a question to a product that answers it; a product with several dashed lines answers several questions.</p>${
+  const track = stagesOf(innovations)
+    .map((s) => esc(s.label))
+    .join(" · ")
+  return `<ul class="pf-legend-list" aria-label="Recorded verdict colours">${swatches}</ul><p class="pf-aside">Stage track on a hypothesis: ${track}. Filled segments are finished, the outlined one is where it stands.</p><p class="pf-aside">A solid line is lineage: hypothesis, its questions, the data a question needs, the data derived from it, the products built from it. Only direct steps are drawn: a line that a longer path already covers is left out. Data derived from other data sits under it, one step in. A dashed line joins a question to a product that answers it when no data leads there; the cards name every answer either way.</p>${
+    innovations ? `<p class="pf-aside">An innovation stands between the prior work it goes beyond and the hypothesis it is new in.</p>` : ""
+  }${
     papers
-      ? `<p class="pf-aside">The framed block on the right is a paper. It is a document that draws on the study, so it is not a step of the lineage: its sections are listed in reading order, and the dotted lines to what each one answers and uses show only while a card on either end is lit.</p>`
+      ? `<p class="pf-aside">A framed block on the right labelled PAPER is a paper. It is a document that draws on the study, so it is not a step of the lineage: its sections are listed in reading order, and the dotted lines to what each one answers and uses show only while a card on either end is lit.</p>`
+      : ""
+  }${
+    posters
+      ? `<p class="pf-aside">A framed block labelled POSTER is a poster, one card. Dotted lines lead to it from the hypotheses, products and sources it shows or cites, and show only while a card on either end is lit. Here too a line that a longer path covers is left out; the card names every reference.</p>`
       : ""
   }`
 }

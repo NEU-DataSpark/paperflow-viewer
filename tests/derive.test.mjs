@@ -42,7 +42,7 @@ await test("the graph is read from the records; a missing object draws no edge a
   )
   assert.deepEqual(
     data.edges.map((e) => `${e.from}>${e.to}${e.rel ? ` (${e.rel})` : ""}`),
-    ["D-001>D-002", "D-001>P-001", "D-002>P-001", "H-001>Q-001", "H-001>Q-002", "P-001>R-1", "Q-001>D-001", "Q-001>P-001 (answers)", "Q-002>D-002", "Q-002>P-001 (answers)", "S-001>H-001"],
+    ["D-001>D-002", "D-002>P-001", "H-001>Q-001", "H-001>Q-002", "P-001>R-1", "Q-001>D-001", "Q-002>D-002", "S-001>H-001"],
   )
   assert.equal(data.nodes.find((n) => n.id === "R-1").info, "1 supported")
   assert.equal(data.nodes.find((n) => n.id === "P-001").stale, true)
@@ -63,8 +63,10 @@ await test("a question sits between its hypothesis and its data, says what it ne
   assert.ok(!data.edges.some((e) => e.to === "Q-003" || e.from === "Q-003"))
 })
 
-await test("a product that answers several questions says so, and its edges join them", () => {
-  const data = graphData(input)
+await test("a product that answers several questions says so, and its edges join them when no data leads there", () => {
+  // Without inputs nothing else leads from the questions to the product, so the `answers` edges are the direct step.
+  const bare = objects.map((o) => (o.id === "P-001" ? { ...o, data: { ...o.data, declared: { ...o.data.declared, inputs: [] } } } : o))
+  const data = graphData({ ...input, objects: bare })
   assert.deepEqual(data.nodes.find((n) => n.id === "P-001").facts, [{ label: "Joins the answers to", value: "Q-001, Q-002" }])
   assert.deepEqual(
     data.edges.filter((e) => e.rel === "answers").map((e) => `${e.from}>${e.to}`),
@@ -73,6 +75,20 @@ await test("a product that answers several questions says so, and its edges join
   const svg = drawMap(data)
   assert.match(svg, /class="pf-edge pf-edge-answers" data-from="Q-001" data-to="P-001" data-rel="answers"/)
   assert.match(svg, /class="pf-edge" data-from="D-001" data-to="D-002"/)
+})
+
+await test("an edge that a longer path already says is not drawn, and a loop in the records keeps everything reachable", () => {
+  const data = graphData(input)
+  // P-001 reads D-001 and D-002, and D-002 is derived from D-001: only the last step is a line.
+  assert.deepEqual(data.nodes.find((n) => n.id === "P-001").up, ["D-002"])
+  assert.deepEqual(data.nodes.find((n) => n.id === "D-001").down, ["D-002"])
+  // The record of the product still names both questions it answers.
+  assert.deepEqual(data.nodes.find((n) => n.id === "P-001").facts, [{ label: "Joins the answers to", value: "Q-001, Q-002" }])
+  const loop = objects.map((o) => (o.id === "D-001" ? { ...o, data: { ...o.data, derived_from: ["D-002"] } } : o))
+  const looped = graphData({ ...input, objects: loop })
+  const seen = new Set(["Q-001"])
+  for (const id of seen) for (const to of looped.nodes.find((n) => n.id === id).down) seen.add(to)
+  for (const id of ["D-001", "D-002", "P-001", "R-1"]) assert.ok(seen.has(id), id)
 })
 
 await test("progress and gaps are only what the records and the CLI say", () => {
@@ -127,8 +143,28 @@ await test("a card is drawn at three levels of detail, and a gap takes the borde
 await test("a node never overlaps another one in its column, and an empty study has an empty layout", () => {
   const { boxes } = layout(graphData(input))
   const list = [...boxes.values()]
-  for (const a of list) for (const b of list) if (a !== b && a.x === b.x) assert.ok(a.y + a.h <= b.y || b.y + b.h <= a.y)
+  for (const a of list) for (const b of list) if (a !== b && a.x < b.x + b.w && b.x < a.x + a.w) assert.ok(a.y + a.h <= b.y || b.y + b.h <= a.y)
   assert.equal(layout({ title: "T", nodes: [], edges: [] }).boxes.size, 0)
+})
+
+await test("data derived from data stands under it, one step in, and its line never runs behind a card", () => {
+  const dataset = (id, ...from) => ({ id, kind: "dataset", file: "", data: { title: id, derived_from: from } })
+  const sets = [dataset("D-001"), dataset("D-002"), dataset("D-003", "D-001", "D-002"), dataset("D-004", "D-001")]
+  const data = graphData({ ...input, objects: sets, stale: [], stages: [], issues: [] })
+  const { boxes, tree } = layout(data)
+  const order = [...boxes].sort(([, a], [, b]) => a.y - b.y).map(([id]) => id)
+  assert.deepEqual(order, ["D-001", "D-003", "D-004", "D-002"], "what is derived follows its first source")
+  const [root, child] = [boxes.get("D-001"), boxes.get("D-003")]
+  assert.equal(child.x, root.x + 22)
+  assert.equal(child.x + child.w, root.x + root.w, "the right sides stay in line")
+  assert.deepEqual([...tree].sort(), ["D-001\0D-003", "D-001\0D-004"])
+  const svg = drawMap(data)
+  assert.match(svg, /data-from="D-001" data-to="D-004" data-tree d="M[\d.]+ [\d.]+ V[\d.]+ Q/)
+  // The second source of D-003 goes round the left side of the column.
+  assert.match(svg, new RegExp(`data-from="D-002" data-to="D-003" d="M${root.x} [\\d.]+ H${root.x - 9} V`))
+  assert.ok(svg.indexOf('data-id="D-004"') < svg.indexOf('data-id="D-002"'), "the cards are written in the order they are seen")
+  const loop = graphData({ ...input, objects: [dataset("D-001", "D-002"), dataset("D-002", "D-001")], stale: [], stages: [], issues: [] })
+  assert.equal(layout(loop).boxes.size, 2)
 })
 
 await test("the same study always draws the same bytes, and the drawing keeps text from the study escaped", () => {
@@ -330,8 +366,8 @@ await test("a paper is a block of its own: a card for the paper, a card for each
   assert.equal(nodes[2].href, "/papers/p/PS-2")
   const paperEdges = data.edges.filter((e) => e.rel === "paper").map((e) => `${e.from}>${e.to}`)
   // A reference to another study, to a rule (not a node) and to an object that does not exist draws no edge.
-  assert.deepEqual(paperEdges, ["H-001>PS-2", "P-001>PS-2", "R-1>PS-2", "S-001>PS-1"])
-  assert.ok(data.nodes.find((n) => n.id === "H-001").down.includes("PS-2"))
+  // PS-2 also draws on H-001 and P-001, which lead to R-1: only the line from R-1 is drawn.
+  assert.deepEqual(paperEdges, ["R-1>PS-2", "S-001>PS-1"])
   assert.deepEqual(data.nodes.find((n) => n.id === "H-001").counts, { questions: 2, data: 2, products: 1 })
 })
 
@@ -391,4 +427,85 @@ await test("the map draws the paper block, and keeps its lines for the moment a 
   assert.match(svg, /&quot;id&quot;:&quot;PS-2&quot;,&quot;kind&quot;:&quot;Paper section&quot;/)
   assert.equal(drawMap(graphData({ ...input, papers: [paper("p")] })), svg, "the same bytes every time")
   assert.doesNotMatch(drawMap(graphData(input)), /pf-dock/)
+})
+
+const poster = (slug, extra = {}) => ({
+  dir: `/posters/${slug}`,
+  slug,
+  roots: [],
+  mounted: ["s"],
+  issues: [],
+  status: {
+    poster: { name: slug, title: `Poster \`${slug}\``, authors: [], event: "Demo day" },
+    panels: [
+      {
+        title: "One",
+        blocks: [
+          {
+            type: "row",
+            blocks: [
+              {
+                type: "hypotheses",
+                items: [
+                  { ref: "s:H-001", label: "h", status: null },
+                  { ref: "x:H-001", label: "h", status: null },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    products: [{ ref: "s:P-001", record: "", files: [] }],
+    sources: [{ ref: "s:S-001", record: "" }],
+    studies: ["s", "x"],
+    notOk: [],
+    snapshot: "v1",
+    changedSinceSnapshot: [],
+    errors: 0,
+    warnings: 0,
+  },
+  ...extra,
+})
+
+await test("a poster is one card that names what it shows, joined by the direct steps of what it draws on", () => {
+  const data = graphData({ ...input, posters: [poster("p")], posterHref: (p) => `/posters/${p.slug}` })
+  const node = data.nodes.find((n) => n.id === "poster:p")
+  assert.deepEqual([node.column, node.tag, node.title, node.info, node.href], ["poster", "p", "Poster p", "1 panel · v1", "/posters/p"])
+  // H-001 and S-001 lead to P-001: only the line from P-001 is drawn, and the card still names all three.
+  assert.deepEqual(node.up, ["P-001"])
+  assert.deepEqual(
+    node.facts.filter((f) => ["Hypotheses", "Products", "Sources"].includes(f.label)).map((f) => f.value),
+    ["s:H-001, x:H-001", "s:P-001", "s:S-001"],
+  )
+  assert.equal(data.edges.find((e) => e.to === "poster:p").rel, "poster")
+  // A study that is not attached draws no edge.
+  const other = graphData({ ...input, posters: [poster("p", { mounted: [] })] })
+  assert.deepEqual(other.nodes.find((n) => n.id === "poster:p").up, [])
+})
+
+await test("what the records say about a poster is its gaps: what is not ok, what changed and the issues of the validation", () => {
+  const p = poster("p", { issues: [{ code: "E-REF", severity: "error", id: "s:P-001", message: "bad ref" }] })
+  Object.assign(p.status, { notOk: [{ ref: "s:P-001", state: "stale", message: "is stale" }], changedSinceSnapshot: ["text.md"] })
+  const node = graphData({ ...input, posters: [p] }).nodes.find((n) => n.id === "poster:p")
+  assert.deepEqual(
+    node.gaps.map((g) => g.label),
+    ["stale", "changed", "error"],
+  )
+  assert.equal(node.tone, "bad")
+})
+
+await test("the map draws each poster in a frame of its own under the papers", () => {
+  const data = graphData({ ...input, papers: [paper("p")], posters: [poster("a"), poster("b")] })
+  const { boxes, frames } = layout(data)
+  assert.deepEqual(
+    frames.map((f) => f.paper ?? f.poster),
+    ["p", "a", "b"],
+  )
+  frames.reduce((above, f) => (assert.ok(f.y >= above.y + above.h && f.x === above.x), f))
+  assert.ok(boxes.get("poster:a").y > frames[1].y)
+  const svg = drawMap(data)
+  assert.match(svg, /<g class="pf-dock" data-poster="a">.*>POSTER</)
+  assert.match(svg, /class="pf-node pf-k-poster pf-plain"[^>]*data-id="poster:a"/)
+  assert.match(svg, /class="pf-edge pf-edge-poster" data-from="P-001" data-to="poster:a"/)
 })

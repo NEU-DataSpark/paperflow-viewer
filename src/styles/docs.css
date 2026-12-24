@@ -50,6 +50,9 @@
 [data-kind="hypothesis"] {
   --kh: 290;
 }
+[data-kind="innovation"] {
+  --kh: 85;
+}
 [data-kind="question"] {
   --kh: 255;
 }
@@ -173,7 +176,7 @@ h1.pf-title {
   background: oklch(var(--pf-line-l) var(--pf-line-c) var(--kh, 250));
   vertical-align: 0.12em;
 }
-.sidebar-content a:is([href*="/sources/"], [href*="/hypotheses/"], [href*="/questions/"], [href*="/data/"], [href*="/rules/"], [href*="/products/"], [href*="/papers/"]) {
+.sidebar-content a:is([href*="/sources/"], [href*="/hypotheses/"], [href*="/innovations/"], [href*="/questions/"], [href*="/data/"], [href*="/rules/"], [href*="/products/"], [href*="/papers/"]) {
   --kh: 250;
 }
 .sidebar-content a[href*="/sources/"] {
@@ -181,6 +184,9 @@ h1.pf-title {
 }
 .sidebar-content a[href*="/hypotheses/"] {
   --kh: 290;
+}
+.sidebar-content a[href*="/innovations/"] {
+  --kh: 85;
 }
 .sidebar-content a[href*="/questions/"] {
   --kh: 255;
@@ -197,7 +203,9 @@ h1.pf-title {
 .sidebar-content a[href*="/papers/"] {
   --kh: 225;
 }
-.sidebar-content a:is([href*="/sources/"], [href*="/hypotheses/"], [href*="/questions/"], [href*="/data/"], [href*="/rules/"], [href*="/products/"], [href*="/papers/"]) > span::before {
+.sidebar-content
+  a:is([href*="/sources/"], [href*="/hypotheses/"], [href*="/innovations/"], [href*="/questions/"], [href*="/data/"], [href*="/rules/"], [href*="/products/"], [href*="/papers/"])
+  > span::before {
   content: "";
   display: inline-block;
   width: 0.4rem;
@@ -216,6 +224,18 @@ h1.pf-title {
 }
 .sidebar-content a {
   transition: background-color 160ms var(--pf-ease);
+}
+
+/* The menu has three groups (astro.config.mjs). A group inside one of them (Sources, Papers and the like) is set as an entry, so the three headings stand out. */
+.sidebar-content ul ul summary .large {
+  color: var(--sl-color-gray-2);
+  font-size: inherit;
+  font-weight: 500;
+}
+@media (min-width: 50rem) {
+  .sidebar-content ul ul summary .large {
+    font-size: var(--sl-text-sm);
+  }
 }
 
 /* --- Head of a record ----------------------------------------------------------------------------------------------------------------------- */

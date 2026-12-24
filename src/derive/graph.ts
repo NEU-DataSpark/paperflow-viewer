@@ -1,15 +1,18 @@
 import { isRetired, linkRefs, linkTargets, refText } from "../study/metamodel.ts"
-import type { DatasetData, HypothesisData, Issue, Obj, PaperModel, ProductData, QuestionData, SectionData, SourceData, StageEntry } from "../study/types.ts"
+import type { DatasetData, HypothesisData, InnovationData, Issue, Obj, PaperModel, PosterBlock, PosterModel, ProductData, QuestionData, SectionData, SourceData, StageEntry } from "../study/types.ts"
 
 // The nodes and edges of the study map, read from the records by the viewer. Nothing is written back to the study.
-// Six columns from left to right: sources, hypotheses, questions, data, products and the report (see map.ts, which draws them).
+// Six columns from left to right: sources, hypotheses, questions, data, products and the report (see map.ts, which draws them). A study that records innovations has a column for them
+// between the sources and the hypotheses: what is known, what is new, what is claimed.
 // A hypothesis leads to its questions, a question to the data it needs, data to the data it is derived from and to the products built from it. A product that answers a question
 // is joined to that question by an `answers` edge, so a product that answers several questions visibly joins them.
 // A paper is not a seventh column of the lineage. It is a separate document that draws on the study, so it is a block of its own to the right of the report (see map.ts): one card for the paper and one for each of its sections.
 // A section is joined to the report section it takes and to the objects it answers or uses, by edges that the map draws only while one end is lit.
+// A poster draws on the study in the same way, in a block of its own under the papers: one card, joined to the hypotheses, products and sources it shows or cites.
+// Only direct steps are drawn: an edge that a longer path already says is left out (see `directEdges`). The facts of a card still name every reference the record declares.
 // Progress and gaps are only what the records and the Paperflow CLI report: the stage of a hypothesis, validation issues, stale or unfinished products.
 
-export type Column = "source" | "hypothesis" | "question" | "dataset" | "product" | "section" | "paper" | "paper_section"
+export type Column = "source" | "innovation" | "hypothesis" | "question" | "dataset" | "product" | "section" | "paper" | "paper_section" | "poster"
 
 /** How serious the gaps of a node are, as the records label them: `bad` for an error or a hash mismatch, `warn` for any other gap, `clear` when none is recorded. */
 export type Tone = "bad" | "warn" | "clear"
@@ -29,6 +32,8 @@ export interface GraphNode {
   tag?: string
   /** For a paper and its sections: the slug of the paper, which groups them in the block. */
   paper?: string
+  /** For a poster: its slug. */
+  poster?: string
   title: string
   /** One short line at the bottom of the node. */
   info?: string
@@ -42,7 +47,7 @@ export interface GraphNode {
   /** Relations the inspector spells out, for example what a question needs and which products answer it. */
   facts?: { label: string; value: string }[]
   /** The earliest unfinished stage of a hypothesis, as the CLI reports it (`questions`, `rule`, `data`, `products`, `verdict`, `report`, `done`), with its next skill and the reason, and the assignee and due date the plan sets for it. */
-  stage?: { key: string; skill: string; reason: string; assignee?: string; due?: string }
+  stage?: { key: string; skill: string; reason: string; assignee?: string; due?: string; innovation?: boolean }
   gaps: Gap[]
   tone: Tone
   /** For a hypothesis: how many questions, data and products lie downstream of it. Counted from the edges, nothing else. */
@@ -58,8 +63,8 @@ export interface GraphNode {
 export interface GraphEdge {
   from: string
   to: string
-  /** `answers` joins a question to a product that answers it; `paper` joins a study object to a section of a paper that draws on it; the other edges are lineage. */
-  rel?: "answers" | "paper"
+  /** `answers` joins a question to a product that answers it; `paper` joins a study object to a section of a paper that draws on it, `poster` to a poster that does; the other edges are lineage. */
+  rel?: "answers" | "paper" | "poster"
 }
 
 export interface GraphData {
@@ -84,7 +89,43 @@ export interface GraphInput {
   /** The papers that draw on the study, and the page of a paper or of one of its sections. */
   papers?: readonly PaperModel[]
   paperHref?: (paper: PaperModel, section?: string) => string
+  /** The posters that draw on the study, and the page of one. */
+  posters?: readonly PosterModel[]
+  posterHref?: (poster: PosterModel) => string
 }
+
+/**
+ * The transitive reduction: drops each edge whose target can still be reached from its source without it. The cycle of a study runs one way, so the shortcuts across its steps only hide it.
+ * Edges are tested one at a time against those still there, so what reaches what never changes, even when the records hold a loop.
+ */
+function directEdges(edges: GraphEdge[]): GraphEdge[] {
+  const next = new Map<string, Set<string>>()
+  for (const e of edges) next.set(e.from, (next.get(e.from) ?? new Set<string>()).add(e.to))
+  const reaches = (from: string, to: string) => {
+    const seen = new Set([from])
+    const queue = [from]
+    for (let id = queue.pop(); id !== undefined; id = queue.pop()) {
+      for (const n of next.get(id) ?? []) {
+        if (n === to) return true
+        if (seen.has(n)) continue
+        seen.add(n)
+        queue.push(n)
+      }
+    }
+    return false
+  }
+  return edges.filter((e) => {
+    next.get(e.from)!.delete(e.to)
+    if (reaches(e.from, e.to)) return false
+    next.get(e.from)!.add(e.to)
+    return true
+  })
+}
+
+const gapOf = (i: Issue): Gap => ({ label: i.severity === "error" ? "error" : "warning", detail: `${i.code}: ${i.message}` })
+
+/** The hypotheses the blocks of a poster panel name, rows included. Its products and sources are listed by `poster status` itself. */
+const hypothesisRefs = (blocks: readonly PosterBlock[]): string[] => blocks.flatMap((b) => (b.type === "row" ? hypothesisRefs(b.blocks) : b.type === "hypotheses" ? b.items.map((i) => i.ref) : []))
 
 /** Reads the nodes and edges out of the records of a study. A reference to an object that does not exist draws no edge. */
 export function graphData(input: GraphInput): GraphData {
@@ -121,15 +162,43 @@ export function graphData(input: GraphInput): GraphData {
       href: input.href("source", o.id),
     })
   const hypotheses = of<HypothesisData>("hypothesis").filter((o) => !isRetired(o))
+  const innovations = of<InnovationData>("innovation").filter((o) => !isRetired(o))
+  for (const o of innovations) {
+    const prior = linkTargets(o, "prior-work").sort(cmp)
+    const assessed = o.data.assessment?.result.replace(/_/g, " ") ?? "not assessed"
+    add({
+      id: o.id,
+      column: "innovation",
+      title: o.data.title,
+      text: o.data.statement,
+      info: `${o.data.type ?? "innovation"} · ${assessed}`,
+      facts: [
+        { label: "New in", value: linkTargets(o, "innovation-of")[0] ?? "-" },
+        { label: "Prior work", value: prior.length > 0 ? prior.join(", ") : "none named" },
+        { label: "Assessed", value: assessed },
+      ],
+      gaps: gapsOf(o.id),
+      href: input.href("innovation", o.id),
+    })
+  }
   for (const o of hypotheses) {
     const stage = stages.get(o.id)
+    // The stage track shows the innovation step only for research that has it: studies recorded before innovations keep their six steps.
+    const innovation = stage?.stage === "innovation" || o.data.innovation_waiver !== undefined || innovations.some((i) => linkTargets(i, "innovation-of").includes(o.id))
     add({
       id: o.id,
       column: "hypothesis",
       title: o.data.title,
       verdict: o.data.verdict?.status ?? "untested",
       stage: stage
-        ? { key: stage.stage, skill: stage.skill, reason: stage.reason, ...(stage.assignee === undefined ? {} : { assignee: stage.assignee }), ...(stage.due === undefined ? {} : { due: stage.due }) }
+        ? {
+            key: stage.stage,
+            skill: stage.skill,
+            reason: stage.reason,
+            ...(stage.assignee === undefined ? {} : { assignee: stage.assignee }),
+            ...(stage.due === undefined ? {} : { due: stage.due }),
+            ...(innovation ? { innovation } : {}),
+          }
         : undefined,
       gaps: gapsOf(o.id),
       href: input.href("hypothesis", o.id),
@@ -203,6 +272,7 @@ export function graphData(input: GraphInput): GraphData {
   }
 
   for (const paper of input.papers ?? []) addPaper(paper)
+  for (const poster of input.posters ?? []) addPoster(poster)
 
   /** The papers: a card for the paper, a card for each section, and an edge from every study object a section draws on. */
   function addPaper(paper: PaperModel) {
@@ -213,7 +283,6 @@ export function graphData(input: GraphInput): GraphData {
     const keyOf = (id: string) => (prefixed ? `${paper.slug}/${id}` : id)
     /** Issues the validation names for a section, or whose message says it was found in one. Everything else belongs to the paper. */
     const sectionOf = (i: Issue) => (i.id && sectionIds.has(i.id) ? i.id : /\bin (PS-\d+(?:\.\d+)*)\b/.exec(i.message)?.[1])
-    const gapOf = (i: Issue): Gap => ({ label: i.severity === "error" ? "error" : "warning", detail: `${i.code}: ${i.message}` })
     const issues = [...paper.issues].sort((a, b) => Number(b.severity === "error") - Number(a.severity === "error"))
     const pending = paper.reviews.filter((r) => r.disposition === "pending").length
     const written = paper.sections.filter((s) => s.written).length
@@ -265,20 +334,67 @@ export function graphData(input: GraphInput): GraphData {
         ],
         href: href(paper, s.id),
       })
-      // `alias:ID` of the mounted study is an object of this study. Another alias is a study that is not attached, so there is nothing to join.
-      for (const ref of [s.from, ...s.answers, ...s.uses]) {
-        const colon = ref?.indexOf(":") ?? -1
-        if (ref && colon > 0 && paper.mounted.includes(ref.slice(0, colon))) link(ref.slice(colon + 1), id, "paper")
-      }
+      for (const ref of [s.from, ...s.answers, ...s.uses]) drawsOn(ref, paper.mounted, id, "paper")
     }
   }
 
-  function link(from: string, to: string, rel?: "answers" | "paper") {
+  /** A poster: one card, and an edge from every study object it shows or cites. */
+  function addPoster(poster: PosterModel) {
+    const { status } = poster
+    const header = status.poster
+    const id = `poster:${poster.slug}`
+    const unique = (refs: string[]) => [...new Set(refs)].sort(cmp)
+    const hypothesisList = unique(status.panels.flatMap((p) => hypothesisRefs(p.blocks)))
+    const productList = unique(status.products.map((p) => p.ref))
+    const sourceList = unique(status.sources.map((s) => s.ref))
+    const changed = status.changedSinceSnapshot ?? []
+    const list = (items: readonly string[]) => (items.length > 0 ? items.join(", ") : "none")
+    add({
+      id,
+      column: "poster",
+      tag: header.name,
+      poster: poster.slug,
+      // The title is shown as written, without the backticks that keep a name with digits out of the number rule.
+      title: header.title.replaceAll("`", ""),
+      info: `${status.panels.length} ${status.panels.length === 1 ? "panel" : "panels"} · ${status.snapshot ?? "no snapshot"}`,
+      text: header.subtitle,
+      facts: [
+        { label: "Event", value: header.event ?? "not set" },
+        {
+          label: "Draws on",
+          value: poster.mounted.length > 0 ? `this study (as ${poster.mounted.join(", ")})${status.studies.length > poster.mounted.length ? " and others" : ""}` : "other studies only",
+        },
+        { label: "Hypotheses", value: list(hypothesisList) },
+        { label: "Products", value: list(productList) },
+        { label: "Sources", value: list(sourceList) },
+        { label: "Snapshot", value: status.snapshot ? `${status.snapshot}${changed.length > 0 ? `, ${changed.length} changed since` : ", no change since"}` : "no snapshot yet" },
+      ],
+      gaps: [
+        ...status.notOk.map((p) => ({ label: p.state, detail: `${p.ref} ${p.message}` })),
+        ...(changed.length > 0 ? [{ label: "changed", detail: `Changed since snapshot ${status.snapshot ?? "the last one"}: ${changed.join(", ")}.` }] : []),
+        ...[...poster.issues].sort((a, b) => Number(b.severity === "error") - Number(a.severity === "error")).map(gapOf),
+      ],
+      href: input.posterHref?.(poster) ?? "#",
+    })
+    for (const ref of [...hypothesisList, ...productList, ...sourceList]) drawsOn(ref, poster.mounted, id, "poster")
+  }
+
+  /** `alias:ID` of the mounted study is an object of this study. Another alias is a study that is not attached, so there is nothing to join. */
+  function drawsOn(ref: string | undefined, mounted: readonly string[], to: string, rel: "paper" | "poster") {
+    const colon = ref?.indexOf(":") ?? -1
+    if (ref && colon > 0 && mounted.includes(ref.slice(0, colon))) link(ref.slice(colon + 1), to, rel)
+  }
+
+  function link(from: string, to: string, rel?: "answers" | "paper" | "poster") {
     edges.set(`${from}\0${to}`, rel ? { from, to, rel } : { from, to })
   }
   for (const h of hypotheses) {
     for (const s of linkTargets(h, "basis")) link(s, h.id)
     for (const q of linkTargets(h, "rule-question")) if (questionIds.has(q)) link(h.id, q)
+  }
+  for (const i of innovations) {
+    for (const s of linkTargets(i, "prior-work")) link(s, i.id)
+    for (const h of linkTargets(i, "innovation-of")) link(i.id, h)
   }
   for (const q of questions) {
     for (const h of linkTargets(q, "question-of")) link(h, q.id)
@@ -290,7 +406,7 @@ export function graphData(input: GraphInput): GraphData {
     for (const q of answersOf(p)) link(q, p.id, "answers")
   }
 
-  const kept = [...edges.values()].filter((e) => ids.has(e.from) && ids.has(e.to)).sort((a, b) => cmp(a.from, b.from) || cmp(a.to, b.to))
+  const kept = directEdges([...edges.values()].filter((e) => ids.has(e.from) && ids.has(e.to)).sort((a, b) => cmp(a.from, b.from) || cmp(a.to, b.to)))
   const byId = new Map(nodes.map((n) => [n.id, n]))
   for (const e of kept) {
     byId.get(e.from)!.down.push(e.to)

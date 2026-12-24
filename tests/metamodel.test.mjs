@@ -8,7 +8,7 @@ import { isRetired, linkRefs, linkTargets, refText } from "../src/study/metamode
 test("the copy of the metamodel imports nothing, so it works without a Paperflow checkout", () => {
   const text = readFileSync(new URL("../src/study/generated/metamodel-shared.ts", import.meta.url), "utf8")
   assert.doesNotMatch(text, /^import /m)
-  assert.deepEqual(KINDS, ["source", "hypothesis", "question", "dataset", "rule", "product", "section"])
+  assert.deepEqual(KINDS, ["source", "hypothesis", "innovation", "question", "dataset", "rule", "product", "section"])
 })
 
 test("an object is retired by the field its kind uses", () => {

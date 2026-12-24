@@ -64,6 +64,26 @@ export interface HypothesisData {
   }
   changes?: { date?: string; what?: string; why?: string; version?: number }[]
   verdict?: { status: string; judged_by?: string; judged_at?: string; evidence?: string[]; reasons?: string }
+  /** The research goes ahead without an established innovation, on purpose. */
+  innovation_waiver?: { by: string; date: string; reason: string }
+}
+
+/** What is new about a hypothesis, and the search of existing work behind it. */
+export interface InnovationData {
+  id: string
+  title: string
+  statement?: string
+  hypothesis?: string
+  /** `advance` goes beyond named prior work; `new` opens something no prior work addresses. */
+  type?: string
+  drafted_by?: string
+  drafted_at?: string
+  status?: string
+  superseded_by?: string
+  search?: { where: string; query: string; date?: string; by?: string; result?: string }[]
+  prior_work?: { source: string; done?: string; difference?: string }[]
+  /** `result` is `not_done`, `done` or `unclear`, as a member judged it. */
+  assessment?: { result: string; by?: string; date?: string; reasons?: string }
 }
 
 export interface QuestionData {
@@ -414,6 +434,8 @@ export interface PosterModel {
   issues: Issue[]
   /** Folders its files may be read from: the root and the studies it names. */
   roots: string[]
+  /** The aliases in POSTER.yaml that are the attached study: only those references can be followed. */
+  mounted: string[]
 }
 
 /** A poster that could not be read: shown as a state, never a crash. */

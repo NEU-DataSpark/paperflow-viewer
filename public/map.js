@@ -6,6 +6,10 @@
 const MIN_ZOOM = 0.2
 const MAX_ZOOM = 2.5
 const DRAG_PX = 4
+// Lines between two cards of one column, as in src/derive/map.ts.
+const STEM = 9
+const ENTRY = 14
+const CORNER = 5
 // Semantic zoom: below FAR a card shows only its name, from NEAR on it shows one more line.
 const FAR = 0.5
 const NEAR = 1.1
@@ -59,7 +63,7 @@ class StudyMap {
         hay: fields.join(" ").toLowerCase(),
       })
     }
-    this.edges = [...svg.querySelectorAll(".pf-edge")].map((el) => ({ el, from: el.dataset.from, to: el.dataset.to }))
+    this.edges = [...svg.querySelectorAll(".pf-edge")].map((el) => ({ el, from: el.dataset.from, to: el.dataset.to, tree: "tree" in el.dataset }))
     // On a narrow screen the panel starts closed, so the map gets the room.
     if (canvas.clientWidth <= 760) this.collapse(true)
     this.restore()
@@ -157,12 +161,19 @@ class StudyMap {
     setTimeout(() => el.classList.remove("pf-ping"), 1000)
   }
 
-  /** The same rule as `edgePath` in src/derive/map.ts: out of the right side of the source, into the left side of the target. */
+  /** The same rule as `edgePath` in src/derive/map.ts: out of the right side of the source, into the left side of the target; inside a column, the elbow of the outline or round the left side. */
   drawEdges(only) {
     for (const e of this.edges) {
       if (only && e.from !== only && e.to !== only) continue
       const a = this.nodes.get(e.from)
       const b = this.nodes.get(e.to)
+      if (b.x < a.x + a.w && a.x < b.x + b.w) {
+        const y = b.y + ENTRY
+        const stem = a.x + STEM
+        const elbow = e.tree && b.x >= stem + CORNER && y >= a.y + a.h + CORNER
+        e.el.setAttribute("d", elbow ? `M${stem} ${a.y + a.h} V${y - CORNER} Q${stem} ${y} ${stem + CORNER} ${y} H${b.x}` : `M${a.x} ${a.y + ENTRY} H${Math.min(a.x, b.x) - STEM} V${y} H${b.x}`)
+        continue
+      }
       const x1 = a.x + a.w
       const y1 = a.y + a.h / 2
       const y2 = b.y + b.h / 2

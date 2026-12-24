@@ -7,7 +7,7 @@
 //     first rows and a button for the rest; the filter always searches every row. Columns of long text get room, columns of short values do not wrap.
 
 const EASE = "cubic-bezier(0.16, 1, 0.3, 1)"
-const KIND = { source: "Source", hypothesis: "Hypothesis", question: "Question", dataset: "Dataset", rule: "Rule", product: "Product", section: "Report section" }
+const KIND = { source: "Source", hypothesis: "Hypothesis", innovation: "Innovation", question: "Question", dataset: "Dataset", rule: "Rule", product: "Product", section: "Report section" }
 
 // --- Peek card ------------------------------------------------------------------------------------------------------------------------------
 let card
