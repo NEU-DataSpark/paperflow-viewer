@@ -141,9 +141,11 @@ Sizes inside the map are in SVG pixels and scale with zoom, which is why the far
 
 ## Layout
 
-The map is six fixed columns, left to right: sources (184px), hypotheses (248px), questions (232px), data (204px), products (184px), report (244px), plus, only when the study records innovations, innovations (204px) between sources and hypotheses, with 60px between columns and 16px between rows, each column centred on the tallest. Cards are 88px tall, hypothesis cards 142px, with 12px inner padding. Inside a column, a card derived from another (data) stands under it, 22px in for each step (four at most) with its right side kept on the column edge, joined by an elbow with a 5px corner; a second source of the same card is joined round the left side of the column.
+The map has three views, switched by a segmented control in the top bar and sharing one selection and one search. **Whole map** shows every card; **Focus** shows only the lineage of the selection (or the paths between two selected cards), laid out again; **Matrix** is a table of records against hypotheses, report sections, paper sections and posters. A view is chosen by size, not by taste: full cards when they read at 0.85 scale or more, else compact ones (184 x 42, a hypothesis 184 x 82, column gap 44px, row gap 8px), up to 1.6 scale. A long column is split only when that enlarges the cards by more than 3%.
 
-Floating panels sit over the canvas: the title, status and find bar top left, the inspector and stage list on the right (23rem), zoom controls bottom right, the minimap bottom left (184 by 112px). The view fits the free area between them. Below 760px the panels stack under the map and the minimap is hidden.
+The full map is six fixed columns, left to right: sources (184px), hypotheses (248px), questions (232px), data (204px), products (184px), report (244px), plus, only when the study records innovations, innovations (204px) between sources and hypotheses, with 60px between columns and 16px between rows, each column centred on the tallest. Cards are 88px tall, hypothesis cards 142px, with 12px inner padding. Inside a column, a card derived from another (data) stands under it, 22px in for each step (four at most) with its right side kept on the column edge, joined by an elbow with a 5px corner; a second source of the same card is joined round the left side of the column.
+
+Floating panels sit over the canvas: the title, status, view switch and find bar top left, the inspector and stage list on the right (23rem, 19rem below 1600px), zoom controls bottom right, the selection bottom left, the minimap above it (184 by 112px) only while part of the view is off screen. The view fits the free area between them. Below 760px the panels stack under the map and the minimap is hidden.
 
 ### Reading pages
 The pages other than the map are read, not scanned: the text column is 64rem from 72rem of viewport (80rem from 100rem) beside a 14rem contents panel, running text stops at 75ch, and tables are set a step smaller (0.875rem) so long cells take fewer lines. Two sections sit side by side once the page panel is 52rem wide.
@@ -175,7 +177,13 @@ A poster stands in a frame of its own (`POSTER` label) under the papers, in the 
 A 2.25rem box with a magnifier icon, the `F` key hint, a live count and a clear button; below it filter chips (has gaps, stale, in progress; pressed uses the accent). The results list shows id, title and kind, and a second line with the reason when the id or title does not show it; matched words are underlined in lineage cyan. Keyboard: ArrowUp/Down to move, Enter to pick, Escape to close, then clear.
 
 ### Lineage lines
-Gray by default; for the focused card, the lines of what it reads from and what reads it turn lineage cyan and run in the direction of the data. Dashed lines join a question to the product that answers it when no data leads there. Only direct steps are drawn: a line that a longer path already covers is left out.
+Gray by default. For the card under the pointer or selected, the lines that touch it are lineage cyan, 2.6px, and run in the direction of the data; the rest of its lineage is a still cyan trail at 40%, and cards further than one line away step back to 60%. A paper or poster line shows only where it touches the card. Dashed lines join a question to the product that answers it when no data leads there. Only direct steps are drawn: a line that a longer path already covers is left out.
+
+### Matrix
+A panel table with a sticky head and first column. A filled square is one line of the map, an outlined one a way through other records: the shape says it, not only the colour. A hypothesis heading takes its verdict tint. The row and column under the pointer are shaded, the selected ones take the accent ground.
+
+### Change of view
+Cards glide from where they were to where they go (520ms exponential ease-out, 26ms later for each column to the right); column names and frames step out and return. Instant under reduced motion.
 
 ### Inspector
 Kind and id, title, verdict and stage badges, downstream counts, next skill and reason, gaps, and buttons to the cards it comes from and feeds into. Changing the card fades the panel in over 220ms.

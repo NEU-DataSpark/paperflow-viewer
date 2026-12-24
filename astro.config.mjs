@@ -16,7 +16,7 @@ export default defineConfig({
       // The title sets the ID of a record apart; the header links the key documents; the theme switch is three buttons with a reveal (src/components).
       components: { PageTitle: "./src/components/PageTitle.astro", SocialIcons: "./src/components/SocialIcons.astro", ThemeSelect: "./src/components/ThemeSelect.astro" },
       // Deferred scripts run in this order, so Chart.js (src/pages/vendor/chart.umd.js.ts) is defined before public/charts.js draws.
-      head: ["viewer", "map", "blocks", "vendor/chart.umd", "charts"].map((name) => ({
+      head: ["viewer", "map-views", "map", "blocks", "vendor/chart.umd", "charts"].map((name) => ({
         tag: "script",
         attrs: { src: `${(process.env.SITE_BASE ?? "/").replace(/\/$/, "")}/${name}.js`, defer: true },
       })),

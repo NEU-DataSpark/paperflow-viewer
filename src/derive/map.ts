@@ -66,6 +66,9 @@ const PAPER_ROW = 58
 const PAPER_ROW_GAP = 6
 const PAPER_BLOCK_GAP = 28
 
+// The compact face of a card, one size for every kind so that the whole study can be in view at a readable size. public/map-views.js places cards in this form; keep the two in step.
+export const TILE = { w: 184, h: 42, hypothesisH: 82, id: 50 }
+
 const COLUMNS: { column: Column; label: string; w: number }[] = [
   { column: "source", label: "SOURCES", w: 184 },
   { column: "innovation", label: "INNOVATIONS", w: 204 },
@@ -246,7 +249,38 @@ function chip(text: string, right: number, y: number): string {
 
 /** The opening tag of a card: a link to its page that carries its place and the facts the inspector shows. */
 function anchor(n: GraphNode, box: MapBox, index: number, classes: string, style = ""): string {
-  return `<a class="${classes}" style="--i:${index}${style}" data-id="${esc(n.id)}" data-col="${n.column}" data-x="${num(box.x)}" data-y="${num(box.y)}" data-w="${box.w}" data-h="${box.h}" data-info="${esc(JSON.stringify(info(n)))}" transform="translate(${num(box.x)} ${num(box.y)})" href="${esc(n.href)}" target="_blank" rel="noopener" draggable="false" aria-label="${esc(label(n))}">`
+  const group = n.column === "poster" ? ` data-group="poster:${esc(n.poster ?? "")}"` : isDocument(n) ? ` data-group="paper:${esc(n.paper ?? "")}"` : ""
+  return `<a class="${classes}" style="--i:${index}${style}" data-id="${esc(n.id)}" data-col="${n.column}"${group} data-x="${num(box.x)}" data-y="${num(box.y)}" data-w="${box.w}" data-h="${box.h}" data-info="${esc(JSON.stringify(info(n)))}" transform="translate(${num(box.x)} ${num(box.y)})" href="${esc(n.href)}" target="_blank" rel="noopener" draggable="false" aria-label="${esc(label(n))}">`
+}
+
+/** The compact face: the ID beside two lines of the title. A hypothesis keeps its verdict, its stage track and its next step, because progress is what the map is read for. */
+function tile(n: GraphNode): string {
+  const out: string[] = [`<g class="pf-tile">`]
+  if (n.column === "hypothesis") {
+    out.push(`<text class="pf-tile-id" x="10" y="17">${esc(n.id)}</text>`)
+    out.push(`<text class="pf-tile-verdict" x="${TILE.w - 10}" y="17" text-anchor="end">${esc((n.verdict ?? "untested").replace(/_/g, " "))}</text>`)
+    wrapText(n.title, TILE.w - 20, 2).forEach((line, i) => out.push(`<text class="pf-tile-title" x="10" y="${34 + 14 * i}">${esc(line)}</text>`))
+    const stage = n.stage
+    const steps = stagesOf(stage?.innovation)
+    const current = stage ? steps.findIndex((s) => s.key === stage.key) : -1
+    if (stage && current >= 0) {
+      const sw = (TILE.w - 20 - (steps.length - 1) * 3) / steps.length
+      steps.forEach((_, i) => {
+        const state = stage.key === "done" || i < current ? "done" : i === current ? "now" : "todo"
+        out.push(`<rect class="pf-seg pf-seg-${state}" x="${num(10 + i * (sw + 3))}" y="56" width="${num(sw)}" height="5" rx="2.5"/>`)
+      })
+    }
+    const next = !stage || current < 0 ? "Stage not reported" : stage.key === "done" ? "Done" : `Next: ${stage.skill}`
+    out.push(`<text class="pf-tile-next" x="10" y="75">${esc(wrapText(next, TILE.w - 44, 1)[0] ?? "")}</text>`)
+  } else {
+    const id = n.column === "paper" ? "Paper" : n.column === "poster" ? "Poster" : (n.tag ?? n.id)
+    out.push(`<text class="pf-tile-id" x="9" y="25">${esc(id)}</text>`)
+    const lines = wrapText(n.title, TILE.w - TILE.id - 8, 2)
+    lines.forEach((line, i) => out.push(`<text class="pf-tile-title" x="${TILE.id}" y="${(lines.length === 1 ? 25 : 18) + 14 * i}">${esc(line)}</text>`))
+  }
+  if (n.gaps.length > 0) out.push(`<circle class="pf-far-dot" cx="${TILE.w - 1}" cy="${n.column === "hypothesis" ? 72 : 1}" r="4.5"/>`)
+  out.push(`</g>`)
+  return out.join("\n")
 }
 
 /**
@@ -277,7 +311,7 @@ function drawPaperNode(n: GraphNode, box: MapBox, index: number): string {
     out.push(`<text class="pf-node-title" x="${x}" y="36">${esc(wrapText(n.title, text, 1)[0] ?? "")}</text>`)
     if (n.info) out.push(`<text class="pf-node-info" x="${x}" y="${box.h - 8}">${esc(wrapText(n.info, text, 1)[0] ?? "")}</text>`)
   }
-  out.push(`</g>`, `</a>`)
+  out.push(`</g>`, tile(n), `</a>`)
   return out.join("\n")
 }
 
@@ -341,7 +375,7 @@ function drawNode(n: GraphNode, box: MapBox, index: number): string {
     out.push(`</g>`)
     if (n.extra) out.push(`<g class="pf-d pf-d-near"><text class="pf-node-extra" x="${PAD}" y="${n.info ? 66 : box.h - 8}">${esc(wrapText(n.extra, text, 1)[0] ?? "")}</text></g>`)
   }
-  out.push("</a>")
+  out.push(tile(n), "</a>")
   return out.join("\n")
 }
 
@@ -358,7 +392,7 @@ export function drawMap(data: GraphData): string {
   let x = MARGIN
   const columns = columnsOf(data)
   for (const c of columns) {
-    out.push(`<text class="pf-col" x="${x}" y="30">${c.label}</text>`)
+    out.push(`<text class="pf-col" data-of="${c.column}" x="${x}" y="30">${c.label}</text>`)
     x += c.w + GAP
   }
   // The frame of a paper or a poster sets it apart from the lineage: it is a document that draws on the study, not another step of it.

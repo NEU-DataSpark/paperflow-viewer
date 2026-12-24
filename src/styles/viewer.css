@@ -183,6 +183,12 @@
   background: var(--sl-color-bg);
   font-family: var(--sl-font);
 }
+/* On a smaller desktop window the panel gives up some width, so the cards keep a readable size. */
+@media (min-width: 761px) and (max-width: 1600px) {
+  .pf-map {
+    --pf-side-w: 19rem;
+  }
+}
 :root[data-theme="light"] .pf-map {
   --pf-bg-l: 0.955;
   --pf-bg-c: 0.04;
@@ -296,14 +302,19 @@
 .pf-map-svg.pf-intro .pf-dock {
   animation: pf-fade 0.7s ease-out backwards 0.4s;
 }
-/* The lineage of the node under the pointer: the lines run, from what it reads to what reads it. */
+/* The lineage of the node under the pointer. The lines that touch it are strong and run, from what it reads to what reads it; the rest of the lineage is a faint trail. */
 .pf-map-svg .pf-edge.pf-hot {
   stroke: var(--pf-hot);
-  stroke-width: 2.4;
+  stroke-width: 1.4;
+  stroke-opacity: 0.4;
+}
+.pf-map-svg .pf-edge.pf-hot.pf-near {
+  stroke-width: 2.6;
+  stroke-opacity: 1;
   stroke-dasharray: 9 7;
   animation: pf-flow 0.9s linear infinite;
 }
-.pf-map-svg .pf-edge-answers.pf-hot {
+.pf-map-svg .pf-edge-answers.pf-hot.pf-near {
   stroke-dasharray: 7 5;
 }
 @keyframes pf-flow {
@@ -412,10 +423,13 @@
 .pf-map-svg .pf-t-bad .pf-far-dot {
   fill: oklch(var(--pf-line-l) var(--pf-line-c) 25);
 }
-/* While a node is lit, everything outside its lineage fades. */
+/* While a node is lit, everything outside its lineage fades, and what is further than one line from it steps back half way. */
 .pf-map-svg.pf-lit .pf-node:not(.pf-hot),
 .pf-map-svg.pf-lit .pf-edge:not(.pf-hot) {
-  opacity: 0.18;
+  opacity: 0.14;
+}
+.pf-map-svg.pf-lit .pf-node.pf-hot:not(.pf-near, .pf-pinned) {
+  opacity: 0.6;
 }
 /* While the search or a filter is on, what does not match fades, and what does is ringed. */
 .pf-map-svg.pf-finding .pf-node.pf-miss:not(.pf-hot) {
@@ -514,8 +528,308 @@
   left: 16px;
   display: grid;
   gap: 0.55rem;
-  width: min(46rem, calc(100% - var(--pf-side-w) - 48px));
+  width: min(80rem, calc(100% - var(--pf-side-w) - 48px));
+  padding: 0.55rem 0.9rem;
+}
+.pf-side-collapsed .pf-map-bar {
+  width: min(80rem, calc(100% - 180px));
+}
+.pf-bar-tools {
+  gap: 0.5rem 0.75rem;
+}
+.pf-bar-tools .pf-find {
+  flex: 1 1 26rem;
+  max-width: 52rem;
+}
+/* The three views: the whole map, a focus on the selection, the matrix. */
+.pf-views {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--sl-color-gray-4);
+  border-radius: 999px;
+}
+.pf-views button {
+  height: 2rem;
+  padding: 0 0.85rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sl-color-text);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.pf-views button:hover {
+  background: var(--sl-color-gray-6);
+}
+.pf-views button[aria-pressed="true"] {
+  background: var(--sl-color-accent-low);
+  color: var(--sl-color-white);
+  box-shadow: inset 0 0 0 1px var(--sl-color-accent);
+}
+/* What is selected, along the bottom: each card can be let go of there. */
+.pf-focus-bar {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+  max-width: calc(100% - var(--pf-side-w) - 320px);
+  min-height: 2.75rem;
+  padding: 0.35rem 0.5rem 0.35rem 0.9rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 12px;
+  background: var(--sl-color-bg-nav);
+  font-size: var(--sl-text-sm);
+}
+.pf-focus-bar[hidden],
+.pf-fchip[hidden] {
+  display: none;
+}
+.pf-focus-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+.pf-sel-chip,
+.pf-focus-clear {
+  height: 1.75rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--sl-color-accent);
+  border-radius: 999px;
+  background: var(--sl-color-accent-low);
+  color: var(--sl-color-white);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.pf-focus-clear {
+  border-color: var(--sl-color-gray-4);
+  background: transparent;
+  color: var(--sl-color-text);
+}
+.pf-sel-chip:hover,
+.pf-focus-clear:hover {
+  border-color: var(--sl-color-gray-3);
+}
+/* The compact face of a card, used when full cards would be too small to read (public/map-views.js). */
+.pf-map-svg .pf-tile,
+.pf-map-svg .pf-node.pf-as-tile > :is(.pf-d, .pf-seg) {
+  display: none;
+}
+.pf-map-svg .pf-node.pf-as-tile > .pf-tile {
+  display: inline;
+}
+.pf-map-svg .pf-tile-id {
+  font-size: 11px;
+  font-weight: 800;
+}
+.pf-map-svg .pf-k-hypothesis .pf-tile-id {
+  font-size: 12px;
+}
+.pf-map-svg .pf-tile-title {
+  font-size: 11.5px;
+  font-weight: 550;
+}
+.pf-map-svg .pf-tile-verdict {
+  font-size: 11px;
+  font-weight: 700;
+}
+.pf-map-svg .pf-tile-next {
+  fill: var(--c-ink2);
+  font-size: 11px;
+}
+.pf-map-svg :is(.pf-col, .pf-dock) {
+  transition: opacity 0.25s;
+}
+.pf-map-svg.pf-gliding :is(.pf-col, .pf-dock) {
+  opacity: 0;
+  transition: none;
+}
+/* A card, a line or a name that the view leaves out. */
+.pf-map-svg .pf-gone {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 0.2s,
+    visibility 0s 0.2s;
+}
+.pf-minimap .pf-gone,
+.pf-minimap[hidden] {
+  display: none;
+}
+.pf-map[data-view="matrix"] :is(.pf-map-svg, .pf-minimap, .pf-map-tools) {
+  visibility: hidden;
+}
+/* The matrix: records down, hypotheses and sections across. Its head and first column stay while it scrolls. */
+.pf-matrix {
+  position: absolute;
+  z-index: 2;
+  overflow: auto;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 12px;
+  background: var(--sl-color-bg-nav);
+  font-size: var(--sl-text-sm);
+}
+.pf-matrix[hidden] {
+  display: none;
+}
+.pf-mx-key {
+  position: sticky;
+  left: 0;
   padding: 0.6rem 0.9rem;
+  color: var(--sl-color-gray-2);
+}
+.pf-matrix table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.pf-matrix :is(th, td) {
+  height: 1.9rem;
+  padding: 0;
+  border-bottom: 1px solid var(--sl-color-gray-6);
+  border-right: 1px solid var(--sl-color-gray-6);
+  background: var(--sl-color-bg-nav);
+  text-align: center;
+}
+.pf-matrix thead :is(th, td) {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.pf-matrix thead tr:nth-child(2) > * {
+  top: 1.9rem;
+  height: 2.75rem;
+}
+.pf-matrix thead .pf-mx-groups th {
+  color: var(--sl-color-white);
+  font-weight: 700;
+}
+.pf-matrix tbody th,
+.pf-matrix thead td {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  text-align: left;
+}
+.pf-matrix thead td {
+  z-index: 3;
+}
+.pf-mx-group th span {
+  position: sticky;
+  left: 0;
+  display: inline-block;
+  padding: 0 0.9rem;
+  color: var(--sl-color-white);
+  font-weight: 700;
+}
+.pf-mx-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  height: 100%;
+  padding: 0 0.9rem;
+  border: 0;
+  background: transparent;
+  color: var(--sl-color-text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.pf-mx-head:hover b {
+  text-decoration: underline;
+}
+.pf-mx-head b {
+  flex: none;
+  min-width: 3rem;
+  color: var(--sl-color-white);
+  text-align: left;
+}
+.pf-mx-head span {
+  width: min(22rem, 26vw);
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pf-matrix thead .pf-mx-head {
+  flex-direction: column;
+  justify-content: center;
+  gap: 0;
+  min-width: 3.6rem;
+  padding: 0 0.3rem;
+}
+.pf-matrix thead .pf-mx-head b {
+  min-width: 0;
+}
+.pf-mx-head small {
+  color: var(--sl-color-gray-2);
+  font-size: var(--sl-text-xs);
+}
+.pf-matrix thead th[class*="pf-v-"] {
+  background: oklch(var(--pf-bg-l) var(--pf-bg-c) var(--h));
+}
+.pf-matrix thead th[class*="pf-v-"] :is(b, small) {
+  color: oklch(var(--pf-ink-l) var(--pf-ink-c) var(--h));
+}
+/* The row and the column under the pointer, then the selected ones. */
+.pf-matrix tbody tr[data-row]:hover > *,
+.pf-matrix td.pf-mx-cross {
+  background: var(--sl-color-gray-6);
+}
+.pf-matrix tbody tr.pf-mx-on > *,
+.pf-matrix td.pf-mx-on,
+.pf-matrix thead th.pf-mx-on:not([class*="pf-v-"]) {
+  background: var(--sl-color-accent-low);
+}
+.pf-matrix thead th.pf-mx-on {
+  box-shadow: inset 0 -3px 0 var(--pf-hot);
+}
+.pf-matrix td button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 1.8rem;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+/* Filled and outlined squares: the shape says it, not only the colour. */
+.pf-matrix td button::before,
+.pf-mx-key span {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.pf-mx-direct::before,
+.pf-mx-key .pf-mx-direct {
+  background: var(--pf-hot);
+}
+.pf-matrix td .pf-mx-through::before,
+.pf-mx-key .pf-mx-through {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--pf-hot);
+}
+.pf-mx-key span {
+  display: inline-block;
+  margin-inline: 0.2rem;
+  vertical-align: -1px;
+}
+.pf-matrix td button:hover::before {
+  outline: 2px solid var(--pf-hot);
+  outline-offset: 3px;
 }
 .pf-bar-row {
   display: flex;
@@ -746,7 +1060,7 @@
 .pf-minimap {
   position: absolute;
   left: 16px;
-  bottom: 16px;
+  bottom: 72px;
   z-index: 2;
   width: 184px;
   height: 112px;
@@ -1045,11 +1359,19 @@
 }
 /* Narrow screens only need to stay usable: the panels stack under the map. */
 @media (max-width: 760px) {
-  .pf-map-bar {
+  .pf-map-bar,
+  .pf-side-collapsed .pf-map-bar {
     width: calc(100% - 32px);
+  }
+  .pf-bar-tools .pf-find {
+    flex-basis: 12rem;
   }
   .pf-minimap {
     display: none;
+  }
+  .pf-focus-bar {
+    bottom: calc(45% + 84px);
+    max-width: calc(100% - 32px);
   }
   .pf-map-tools {
     right: 16px;

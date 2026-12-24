@@ -1,5 +1,7 @@
 // The study map (home page): drag a node, drag the background to pan, scroll to zoom, hover or focus a node to light up its lineage and see where it stands.
-// Find (press F) dims what does not match and lists the matches; the arrow keys walk from a focused node along its lines; a minimap shows the whole study; the cards show more as you zoom in.
+// Find (press F) dims what does not match and lists the matches; the arrow keys walk from a focused node along its lines; a minimap shows the part in view; the cards show more as you zoom in.
+// Three views of the same records: the whole map (compact cards when full ones would be too small to read), a focus on what the selected cards read from and feed,
+// and a matrix of which records stand behind which hypothesis and section (public/map-views.js). The selection and the search carry from one view to another.
 // No dependencies. It only changes how the recorded data is shown: positions live in this browser (localStorage), never in the study, and no value is ever changed.
 // A click on a node is an ordinary link that opens the page in a new tab; a drag never opens it.
 
@@ -37,7 +39,9 @@ class StudyMap {
     this.hint = this.inspector.innerHTML
     this.key = `pf-map:${root.dataset.study ?? ""}`
     this.view = { k: 1, tx: 0, ty: 0 }
-    this.pinned = undefined
+    this.selected = new Set()
+    this.mode = "all"
+    this.sig = ""
     this.drag = undefined
     this.suppress = false
     this.frame = 0
@@ -52,23 +56,33 @@ class StudyMap {
         el,
         id: el.dataset.id,
         col: el.dataset.col,
+        group: el.dataset.group,
+        order: this.nodes.size,
+        rect: el.querySelector("rect"),
+        bar: el.querySelector(".pf-paper-bar"),
         x,
         y,
         x0: x,
         y0: y,
         w: Number(el.dataset.w),
         h: Number(el.dataset.h),
+        full: { w: Number(el.dataset.w), h: Number(el.dataset.h) },
         info,
         fields,
         hay: fields.join(" ").toLowerCase(),
       })
     }
-    this.edges = [...svg.querySelectorAll(".pf-edge")].map((el) => ({ el, from: el.dataset.from, to: el.dataset.to, tree: "tree" in el.dataset }))
+    this.edges = [...svg.querySelectorAll(".pf-edge")].map((el) => ({ el, from: el.dataset.from, to: el.dataset.to, rel: el.dataset.rel, tree: "tree" in el.dataset }))
+    // How far a card stands in from its column, read from where the server put it.
+    for (const col of new Set([...this.nodes.values()].map((n) => n.col))) {
+      const list = [...this.nodes.values()].filter((n) => n.col === col)
+      const left = Math.min(...list.map((n) => n.x))
+      for (const n of list) {
+        n.depth = n.group ? 0 : Math.round((n.x - left) / 22)
+      }
+    }
     // On a narrow screen the panel starts closed, so the map gets the room.
     if (canvas.clientWidth <= 760) this.collapse(true)
-    this.restore()
-    for (const n of this.nodes.values()) this.place(n)
-    this.drawEdges()
     this.lod = ""
     this.shown = undefined
     this.query = ""
@@ -76,10 +90,13 @@ class StudyMap {
     this.matched = undefined
     this.results = []
     this.active = -1
+    this.matrix = root.querySelector(".pf-matrix")
+    this.focusBar = root.querySelector(".pf-focus-bar")
     this.mini = new Minimap(this)
     this.bind()
     this.bindFind()
-    this.fit(false)
+    this.bindViews()
+    this.resume()
     // The map assembles once (CSS keyframes under .pf-intro); the class goes when it is done, so a later hover does not replay it.
     setTimeout(() => svg.classList.remove("pf-intro"), 1800)
   }
@@ -89,25 +106,296 @@ class StudyMap {
     this.root.querySelector(".pf-side-toggle")?.setAttribute("aria-expanded", String(!closed))
   }
 
+  // --- Views -----------------------------------------------------------------------------------------------------------------------------------
+  bindViews() {
+    this.root.querySelector(".pf-views")?.addEventListener("click", (e) => {
+      const view = e.target instanceof Element ? e.target.closest("[data-view]")?.dataset.view : undefined
+      if (view) this.setView(view)
+    })
+    this.focusBar?.addEventListener("click", (e) => {
+      const t = e.target instanceof Element ? e.target : undefined
+      const drop = t?.closest("[data-drop]")?.dataset.drop
+      if (drop) this.toggle(drop)
+      else if (t?.closest(".pf-focus-clear")) this.pin(undefined)
+    })
+    this.bindMatrix()
+    let timer
+    window.addEventListener("resize", () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => this.refresh(false), 120)
+    })
+  }
+
+  /** The view and the selection of this tab, so a study that changes (and reloads the page) does not lose them. */
+  resume() {
+    let saved
+    try {
+      saved = JSON.parse(sessionStorage.getItem(this.key) ?? "{}")
+    } catch {
+      saved = {}
+    }
+    for (const id of saved?.selected ?? []) if (this.nodes.has(id)) this.selected.add(id)
+    this.setView(["focus", "matrix"].includes(saved?.view) ? saved.view : "all", false)
+    this.markSelected()
+    this.show()
+  }
+
+  remember() {
+    try {
+      sessionStorage.setItem(this.key, JSON.stringify({ view: this.mode, selected: [...this.selected] }))
+    } catch {
+      // Storage may be blocked. The view then lasts until the page is closed.
+    }
+  }
+
+  setView(mode, animate = true) {
+    const from = this.mode
+    this.mode = mode
+    for (const b of this.root.querySelectorAll("[data-view]")) b.setAttribute("aria-pressed", String(b.dataset.view === mode))
+    this.root.dataset.view = mode
+    this.matrix.hidden = mode !== "matrix"
+    // A focus needs a card to start from: the first hypothesis, which the bar names and lets go of.
+    if (mode === "focus" && this.selected.size === 0) {
+      const first = [...this.nodes.values()].find((n) => n.col === "hypothesis") ?? this.nodes.values().next().value
+      if (first) this.selected.add(first.id)
+      this.markSelected()
+    }
+    if (mode === "matrix") this.drawMatrix()
+    // Coming out of the matrix there is nothing on screen to glide from.
+    this.refresh(animate && from !== "matrix" && mode !== "matrix")
+    this.show()
+    this.remember()
+  }
+
+  /** Lays the cards out for the view and the size of the window, and brings them there. */
+  refresh(animate = true) {
+    this.renderFocusBar()
+    if (this.mode === "matrix") return this.placeMatrix()
+    const focus = this.mode === "focus" ? pfViews.focusSet(this.edges, [...this.selected]) : undefined
+    const shown = [...this.nodes.values()].filter((n) => !focus || focus.ids.has(n.id)).sort((a, b) => a.order - b.order)
+    const u = this.usable()
+    const layout = pfViews.arrange(
+      shown.map((n) => ({ id: n.id, col: n.col, group: n.group, depth: n.depth, ...n.full })),
+      { w: u.right - u.left - 2 * PAD, h: u.bottom - u.top - 2 * PAD },
+    )
+    this.form = layout.form
+    this.sig = focus ? "" : `${layout.form}:${layout.rows}`
+    const saved = focus ? {} : this.restore()
+    const moves = []
+    for (const n of this.nodes.values()) {
+      const to = layout.pos.get(n.id)
+      const was = n.gone
+      n.gone = !to
+      n.el.classList.toggle("pf-gone", n.gone)
+      if (!to) continue
+      n.x0 = to.x
+      n.y0 = to.y
+      const [x, y] = saved[n.id] ?? [to.x, to.y]
+      n.el.classList.toggle("pf-as-tile", layout.form === "tile")
+      // A card that was not there arrives where it stands; the others glide from where they were.
+      if (was) [n.x, n.y, n.w, n.h] = [x, y, to.w, to.h]
+      moves.push({ n, from: [n.x, n.y, n.w, n.h], to: [x, y, to.w, to.h] })
+    }
+    this.placeHeads(layout)
+    this.mini.shown()
+    const target = this.bounds(moves.map((m) => ({ group: m.n.group, x: m.to[0], y: m.to[1], w: m.to[2], h: m.to[3] })))
+    this.morph(moves, animate)
+    // On a phone the whole of a large study would be specks: it opens on a readable corner, to be dragged, and "Fit all" still shows everything.
+    this.fit(animate, target, this.canvas.clientWidth <= 760 ? PHONE_ZOOM : MIN_ZOOM)
+    this.root.classList.toggle("pf-moved", Object.keys(saved).length > 0)
+  }
+
+  /** The column names and the frames of papers and posters, where the layout of the view puts them. */
+  placeHeads(layout) {
+    for (const el of this.svg.querySelectorAll(".pf-col[data-of]")) {
+      const col = layout.cols.find((c) => c.col === el.dataset.of)
+      el.classList.toggle("pf-gone", !col)
+      if (col) el.setAttribute("x", col.x)
+    }
+    for (const el of this.svg.querySelectorAll(".pf-dock")) {
+      const group = el.dataset.paper === undefined ? `poster:${el.dataset.poster}` : `paper:${el.dataset.paper}`
+      const f = layout.frames.find((f) => f.group === group)
+      el.classList.toggle("pf-gone", !f)
+      if (!f) continue
+      const rect = el.querySelector("rect")
+      for (const [name, value] of Object.entries({ x: f.x, y: f.y, width: f.w, height: f.h })) rect.setAttribute(name, value)
+      const label = el.querySelector("text")
+      label.setAttribute("x", f.x + 14)
+      label.setAttribute("y", f.y + 22)
+    }
+  }
+
+  /** Cards glide to their new places and sizes, column after column, and the lines follow them. */
+  morph(moves, animate) {
+    cancelAnimationFrame(this.gliding)
+    const set = ({ n, from, to }, e) => {
+      ;[n.x, n.y, n.w, n.h] = to.map((v, i) => from[i] + (v - from[i]) * e)
+      n.rect.setAttribute("width", n.w)
+      n.rect.setAttribute("height", n.h)
+      n.bar?.setAttribute("height", n.h)
+      this.place(n)
+    }
+    const finish = () => {
+      this.svg.classList.remove("pf-gliding")
+      for (const m of moves) set(m, 1)
+      this.drawEdges()
+      this.mini.frame()
+    }
+    if (!animate || reduced()) return finish()
+    // The column names and the frames do not glide: they step out while the cards move and come back where the cards arrive.
+    this.svg.classList.add("pf-gliding")
+    const start = performance.now()
+    const step = (now) => {
+      let done = true
+      for (const m of moves) {
+        const t = clamp((now - start - Math.max(0, COLUMN_ORDER.indexOf(m.n.col)) * 26) / 520, 0, 1)
+        if (t < 1) done = false
+        set(m, easeOut(t))
+      }
+      this.drawEdges()
+      if (!done) this.gliding = requestAnimationFrame(step)
+      else finish()
+    }
+    this.gliding = requestAnimationFrame(step)
+  }
+
+  renderFocusBar() {
+    const bar = this.focusBar
+    if (!bar) return
+    const ids = [...this.selected]
+    bar.hidden = ids.length === 0
+    const name = (id) => this.nodes.get(id)?.info?.id ?? id
+    const path = this.mode === "focus" ? pfViews.focusSet(this.edges, ids).path : undefined
+    bar.querySelector(".pf-focus-what").textContent = path ? `Paths from ${name(path[0])} to ${name(path[1])}` : this.mode === "focus" ? "Showing what leads to and from" : "Selected"
+    bar.querySelector(".pf-focus-chips").replaceChildren(
+      ...ids.slice(0, CHIPS_MAX).map((id) => {
+        const b = document.createElement("button")
+        b.type = "button"
+        b.className = "pf-sel-chip"
+        b.dataset.drop = id
+        b.setAttribute("aria-label", `Remove ${name(id)} from the selection`)
+        b.title = this.nodes.get(id)?.info?.title ?? ""
+        b.textContent = `${name(id)} ×`
+        return b
+      }),
+      ...(ids.length > CHIPS_MAX ? [Object.assign(document.createElement("span"), { textContent: `+${ids.length - CHIPS_MAX} more` })] : []),
+    )
+  }
+
+  // --- Matrix ----------------------------------------------------------------------------------------------------------------------------------
+  /** Rows are records, columns what gathers them; a filled square is one line of the map, an outlined one a way through other records. */
+  drawMatrix() {
+    const nodes = [...this.nodes.values()].sort((a, b) => a.order - b.order)
+    const { cols, rows, relation } = pfViews.correspondences(nodes, this.edges)
+    const el = (tag, props = {}, children = []) => {
+      const x = document.createElement(tag)
+      Object.assign(x, props)
+      x.append(...children)
+      return x
+    }
+    const head = (n, scope) => {
+      const id = n.info?.id ?? n.id
+      const b = el("button", { type: "button", className: "pf-mx-head", title: n.info?.title ?? "" })
+      b.dataset.select = n.id
+      b.setAttribute("aria-pressed", "false")
+      const tag = el("b", { textContent: n.col === "poster" ? "Poster" : id })
+      b.append(tag, ...(scope === "row" ? [el("span", { textContent: n.info?.title ?? "" })] : []))
+      const th = el("th", { scope }, [b])
+      th.dataset.of = n.id
+      if (n.info?.verdict && n.info.verdict !== "untested") th.className = `pf-v-${n.info.verdict}`
+      if (scope === "col" && n.info?.verdict) b.append(el("small", { textContent: n.info.verdict.replace(/_/g, " ") }))
+      return th
+    }
+    const flat = cols.flatMap((g) => g.items)
+    const top = el("tr", { className: "pf-mx-groups" }, [el("td"), ...cols.map((g) => el("th", { scope: "colgroup", colSpan: g.items.length, textContent: g.label }))])
+    const second = el("tr", { className: "pf-mx-cols" }, [el("td"), ...flat.map((n) => head(n, "col"))])
+    const bodies = rows.map((g) =>
+      el("tbody", {}, [
+        el("tr", { className: "pf-mx-group" }, [el("th", { scope: "rowgroup", colSpan: flat.length + 1 }, [el("span", { textContent: g.label })])]),
+        ...g.items.map((n) => {
+          const tr = el("tr", {}, [head(n, "row")])
+          tr.dataset.row = n.id
+          for (const c of flat) {
+            const how = relation(n.id, c.id)
+            const td = el("td")
+            td.dataset.of = c.id
+            if (how) {
+              const b = el("button", {
+                type: "button",
+                className: `pf-mx-${how}`,
+                title: `${n.info?.id ?? n.id} and ${c.info?.id ?? c.id}: ${how === "direct" ? "joined by one line" : "joined through other records"}`,
+              })
+              b.dataset.pair = `${n.id} ${c.id}`
+              b.setAttribute("aria-label", `${b.title}. Show the path`)
+              td.append(b)
+            }
+            tr.append(td)
+          }
+          return tr
+        }),
+      ]),
+    )
+    const key = el("p", { className: "pf-mx-key" }, [
+      el("span", { className: "pf-mx-direct" }),
+      " one line on the map ",
+      el("span", { className: "pf-mx-through" }),
+      " through other records. Pick a square to see the path, a name to select it.",
+    ])
+    this.matrix.replaceChildren(key, el("table", {}, [el("thead", {}, [top, second]), ...bodies]))
+    this.markSelected()
+    this.filterMatrix()
+  }
+
+  placeMatrix() {
+    const u = this.usable()
+    Object.assign(this.matrix.style, { left: `${u.left}px`, top: `${u.top}px`, width: `${u.right - u.left}px`, maxHeight: `${u.bottom - u.top}px` })
+  }
+
+  bindMatrix() {
+    this.matrix?.addEventListener("click", (e) => {
+      const t = e.target instanceof Element ? e.target : undefined
+      const pair = t?.closest("[data-pair]")?.dataset.pair
+      if (pair) {
+        this.selected = new Set(pair.split(" "))
+        this.markSelected()
+        return this.setView("focus", false)
+      }
+      const one = t?.closest("[data-select]")?.dataset.select
+      if (one) this.toggle(one)
+    })
+    // The title of what the pointer crosses: the row is lit by CSS, the column here.
+    this.matrix?.addEventListener("pointerover", (e) => {
+      const of = e.target instanceof Element ? e.target.closest("td[data-of], thead th[data-of]")?.dataset.of : undefined
+      for (const cell of this.matrix.querySelectorAll(".pf-mx-cross")) cell.classList.remove("pf-mx-cross")
+      if (of) for (const cell of this.matrix.querySelectorAll(`[data-of="${CSS.escape(of)}"]`)) cell.classList.add("pf-mx-cross")
+    })
+  }
+
+  filterMatrix() {
+    for (const tr of this.matrix?.querySelectorAll("tr[data-row]") ?? []) tr.hidden = Boolean(this.matched) && !this.matched.has(tr.dataset.row)
+    for (const body of this.matrix?.querySelectorAll("tbody") ?? []) body.hidden = !body.querySelector("tr[data-row]:not([hidden])")
+  }
+
   // --- Positions, kept in this browser per study ------------------------------------------------------------------------------------------------
+  /** The moves made to this arrangement of the whole map. Another window size may arrange it differently, and then they do not apply. */
   restore() {
     let saved
     try {
       saved = JSON.parse(localStorage.getItem(this.key) ?? "{}")
     } catch {
-      return
+      return {}
     }
-    for (const [id, pos] of Object.entries(saved ?? {})) {
-      const n = this.nodes.get(id)
-      if (n && Array.isArray(pos) && Number.isFinite(pos[0]) && Number.isFinite(pos[1])) [n.x, n.y] = pos
-    }
+    if (saved?.sig !== this.sig) return {}
+    return Object.fromEntries(Object.entries(saved.pos ?? {}).filter(([, pos]) => Array.isArray(pos) && Number.isFinite(pos[0]) && Number.isFinite(pos[1])))
   }
 
   save() {
+    // A focus is laid out afresh each time, so moves made in it are not kept.
+    if (!this.sig) return
     const moved = {}
-    for (const n of this.nodes.values()) if (n.x !== n.x0 || n.y !== n.y0) moved[n.id] = [Math.round(n.x), Math.round(n.y)]
+    for (const n of this.nodes.values()) if (!n.gone && (n.x !== n.x0 || n.y !== n.y0)) moved[n.id] = [Math.round(n.x), Math.round(n.y)]
     try {
-      if (Object.keys(moved).length > 0) localStorage.setItem(this.key, JSON.stringify(moved))
+      if (Object.keys(moved).length > 0) localStorage.setItem(this.key, JSON.stringify({ sig: this.sig, pos: moved }))
       else localStorage.removeItem(this.key)
     } catch {
       // Storage may be blocked. The layout then lasts until the page is closed.
@@ -134,6 +422,8 @@ class StudyMap {
       this.save()
     }
     this.fit(true, this.bounds(this.nodes.values(), true))
+    cancelAnimationFrame(this.gliding)
+    this.svg.classList.remove("pf-gliding")
     if (reduced() || from.every(([n, x, y]) => n.x0 === x && n.y0 === y)) return done()
     const start = performance.now()
     const step = (now) => {
@@ -167,6 +457,8 @@ class StudyMap {
       if (only && e.from !== only && e.to !== only) continue
       const a = this.nodes.get(e.from)
       const b = this.nodes.get(e.to)
+      e.el.classList.toggle("pf-gone", Boolean(a.gone || b.gone))
+      if (a.gone || b.gone) continue
       if (b.x < a.x + a.w && a.x < b.x + b.w) {
         const y = b.y + ENTRY
         const stem = a.x + STEM
@@ -202,9 +494,11 @@ class StudyMap {
     const side = box(".pf-map-side")
     const wide = c.width > 760
     const left = 16
-    const top = bar ? bar.bottom - c.top + 12 : 16
+    const top = bar ? bar.bottom - c.top + 8 : 16
     const right = c.width - (wide && side ? c.right - side.left + 16 : 16)
-    const bottom = wide || !side ? c.height - 16 : side.top - c.top - 12
+    // The zoom buttons stand in the bottom corner.
+    const chosen = this.focusBar && !this.focusBar.hidden ? this.focusBar.getBoundingClientRect() : undefined
+    const bottom = wide || !side ? Math.min(c.height - 68, chosen ? chosen.top - c.top - 8 : Infinity) : side.top - c.top - 12
     return { left, top, right: Math.max(right, left + 120), bottom: Math.max(bottom, top + 120) }
   }
 
@@ -215,23 +509,31 @@ class StudyMap {
     let x1 = -Infinity
     let y1 = -Infinity
     for (const n of nodes) {
+      if (n.gone) continue
       const x = home ? n.x0 : n.x
       const y = home ? n.y0 : n.y
       x0 = Math.min(x0, x)
       y0 = Math.min(y0, y)
       x1 = Math.max(x1, x + n.w)
       y1 = Math.max(y1, y + n.h)
+      // The frame of a paper or a poster stands round its cards.
+      if (n.group) x1 = Math.max(x1, x + n.w + 14)
     }
-    return { x0, y0, x1, y1 }
+    // The column names stand above the first cards.
+    return { x0, y0: Math.min(y0, HEAD_TOP), x1, y1 }
   }
 
-  fit(animate = true, b = this.bounds()) {
+  fit(animate = true, b = this.bounds(), least = MIN_ZOOM) {
     const u = this.usable()
     if (!Number.isFinite(b.x0)) return
-    const pad = 28
-    const k = clamp(Math.min((u.right - u.left - 2 * pad) / (b.x1 - b.x0), (u.bottom - u.top - 2 * pad) / (b.y1 - b.y0), 1), MIN_ZOOM, MAX_ZOOM)
-    const tx = (u.left + u.right) / 2 - ((b.x0 + b.x1) / 2) * k
-    const ty = (u.top + u.bottom) / 2 - ((b.y0 + b.y1) / 2) * k
+    // Compact cards may be shown larger than drawn, so a large screen is used.
+    const most = this.form === "tile" ? 1.6 : 1
+    let k = clamp(Math.min((u.right - u.left - 2 * PAD) / (b.x1 - b.x0), (u.bottom - u.top - 2 * PAD) / (b.y1 - b.y0), most), MIN_ZOOM, MAX_ZOOM)
+    // Held at the least zoom, the view starts at the top left of the study instead of its middle.
+    const held = k < least
+    if (held) k = least
+    const tx = held ? u.left + PAD - b.x0 * k : (u.left + u.right) / 2 - ((b.x0 + b.x1) / 2) * k
+    const ty = held ? u.top + PAD - b.y0 * k : (u.top + u.bottom) / 2 - ((b.y0 + b.y1) / 2) * k
     this.mini?.frame({ k, tx, ty })
     this.go({ k, tx, ty }, animate)
   }
@@ -270,7 +572,7 @@ class StudyMap {
   /** Brings a node to the middle of the free area, at a readable zoom. */
   centreOn(id) {
     const n = this.nodes.get(id)
-    if (!n) return
+    if (!n || n.gone) return
     const u = this.usable()
     const k = clamp(Math.max(this.view.k, 0.8), MIN_ZOOM, MAX_ZOOM)
     this.go({ k, tx: (u.left + u.right) / 2 - (n.x + n.w / 2) * k, ty: (u.top + u.bottom) / 2 - (n.y + n.h / 2) * k }, true)
@@ -294,56 +596,87 @@ class StudyMap {
   }
 
   // --- Lineage and inspector -------------------------------------------------------------------------------------------------------------------
-  walk(start, key, other) {
-    const seen = new Set([start])
-    const queue = [start]
-    while (queue.length) {
-      const id = queue.pop()
-      for (const e of this.edges) {
-        if (e[key] !== id || seen.has(e[other])) continue
-        seen.add(e[other])
-        queue.push(e[other])
-      }
+  /**
+   * Lights what the cards read from and what reads them, in two strengths: the lines that touch a card itself (`pf-near`, and the cards at their other end)
+   * and the rest of the lineage. A paper or a poster draws on so much that its lines show only where they touch the card.
+   */
+  light(ids) {
+    const lit = new Set()
+    const lines = new Set()
+    for (const id of ids) {
+      const up = pfViews.upstream(this.edges, id)
+      const down = pfViews.downstream(this.edges, id)
+      for (const x of [...up, ...down]) lit.add(x)
+      for (const e of this.edges) if ((up.has(e.from) && up.has(e.to)) || (down.has(e.from) && down.has(e.to))) lines.add(e)
     }
-    return seen
-  }
-
-  light(id) {
-    const up = this.walk(id, "to", "from")
-    const down = this.walk(id, "from", "to")
+    const at = new Set(ids)
+    const close = new Set(ids)
     this.svg.classList.add("pf-lit")
-    for (const [nid, n] of this.nodes) n.el.classList.toggle("pf-hot", up.has(nid) || down.has(nid))
-    for (const e of this.edges) e.el.classList.toggle("pf-hot", (up.has(e.from) && up.has(e.to)) || (down.has(e.from) && down.has(e.to)))
+    for (const e of this.edges) {
+      const near = at.has(e.from) || at.has(e.to)
+      const hot = lines.has(e) && (near || (e.rel !== "paper" && e.rel !== "poster"))
+      e.el.classList.toggle("pf-hot", hot)
+      e.el.classList.toggle("pf-near", hot && near)
+      if (hot && near) close.add(e.from).add(e.to)
+    }
+    for (const [id, n] of this.nodes) {
+      n.el.classList.toggle("pf-hot", lit.has(id))
+      n.el.classList.toggle("pf-near", close.has(id))
+    }
   }
 
   clear() {
     this.svg.classList.remove("pf-lit")
-    for (const n of this.nodes.values()) n.el.classList.remove("pf-hot")
-    for (const e of this.edges) e.el.classList.remove("pf-hot")
+    for (const n of this.nodes.values()) n.el.classList.remove("pf-hot", "pf-near")
+    for (const e of this.edges) e.el.classList.remove("pf-hot", "pf-near")
   }
 
-  /** Shows a node, or the pinned one, or nothing. */
+  /** Shows a node, or the selection, or nothing. In a focus everything on screen is the lineage already, so only the pointer lights a part of it. */
   show(id) {
-    const shown = id ?? this.pinned
+    const last = [...this.selected].pop()
+    const shown = id ?? last
+    if (id) this.light([id])
+    else if (this.selected.size && this.mode !== "focus") this.light([...this.selected])
+    else this.clear()
     if (shown) {
-      this.light(shown)
       // The panel of a card does not change, so it is not rebuilt when the pointer or the focus leaves another card: a press on a button in it would be lost.
       if (this.shown !== shown) this.inspect(this.nodes.get(shown)?.info)
     } else {
-      this.clear()
       this.inspector.innerHTML = this.hint
       this.shown = undefined
     }
   }
 
+  /** Adds a card to the selection, or takes it out. */
   toggle(id) {
-    this.pin(this.pinned === id ? undefined : id)
+    if (!this.selected.delete(id)) this.selected.add(id)
+    this.reselect()
   }
 
+  /** Selects one card, or none. */
   pin(id) {
-    this.pinned = id
-    for (const n of this.nodes.values()) n.el.classList.toggle("pf-pinned", n.id === id)
+    this.selected = new Set(id ? [id] : [])
+    this.reselect()
+  }
+
+  reselect() {
+    // A focus on nothing would be an empty page: letting go of the last card goes back to the whole map.
+    if (this.mode === "focus" && this.selected.size === 0) return this.setView("all")
+    this.markSelected()
+    if (this.mode === "focus") this.refresh()
+    else {
+      this.renderFocusBar()
+      if (this.mode === "matrix") this.placeMatrix()
+    }
     this.show()
+    this.remember()
+  }
+
+  markSelected() {
+    for (const n of this.nodes.values()) n.el.classList.toggle("pf-pinned", this.selected.has(n.id))
+    for (const cell of this.matrix?.querySelectorAll("[data-of]") ?? []) cell.classList.toggle("pf-mx-on", this.selected.has(cell.dataset.of))
+    for (const tr of this.matrix?.querySelectorAll("tr[data-row]") ?? []) tr.classList.toggle("pf-mx-on", this.selected.has(tr.dataset.row))
+    for (const b of this.matrix?.querySelectorAll("[data-select]") ?? []) b.setAttribute("aria-pressed", String(this.selected.has(b.dataset.select)))
   }
 
   inspect(info) {
@@ -472,12 +805,16 @@ class StudyMap {
     if (key === "ArrowRight" || key === "ArrowLeft") {
       const side = key === "ArrowRight" ? "from" : "to"
       const other = key === "ArrowRight" ? "to" : "from"
-      pool = this.edges.filter((e) => e[side] === n.id).map((e) => this.nodes.get(e[other]))
+      pool = this.edges
+        .filter((e) => e[side] === n.id)
+        .map((e) => this.nodes.get(e[other]))
+        .filter((m) => !m.gone)
       return nearest(pool, (m) => Math.abs(middle(m) - middle(n)))
     }
+    // Up and down follow the order of the column, which may go on in a second one beside it.
     const down = key === "ArrowDown"
-    pool = [...this.nodes.values()].filter((m) => m.col === n.col && m !== n && (down ? m.y > n.y : m.y < n.y))
-    return nearest(pool, (m) => Math.abs(m.y - n.y))
+    pool = [...this.nodes.values()].filter((m) => m.col === n.col && !m.gone && (down ? m.order > n.order : m.order < n.order))
+    return nearest(pool, (m) => Math.abs(m.order - n.order))
   }
 
   // --- Find -------------------------------------------------------------------------------------------------------------------------------------
@@ -507,7 +844,7 @@ class StudyMap {
       } else if (e.key === "Enter") {
         const hit = this.results[this.active]
         if (open && hit) this.pick(hit.id)
-        else if (this.matched?.size) {
+        else if (this.matched?.size && this.mode !== "matrix") {
           this.closeList()
           this.fit(true, this.bounds([...this.nodes.values()].filter((n) => this.matched.has(n.id))))
         }
@@ -547,7 +884,7 @@ class StudyMap {
         input.select()
         e.preventDefault()
       } else if (e.key === "Escape") {
-        if (this.pinned) this.pin(undefined)
+        if (this.selected.size) this.pin(undefined)
         else if (this.query || this.filters.size) this.clearFind()
       }
     })
@@ -578,7 +915,26 @@ class StudyMap {
     count.textContent = on ? (this.matched.size === 0 ? "No match" : `${this.matched.size} of ${this.nodes.size}`) : ""
     input.setAttribute("aria-expanded", "false")
     this.mini?.mark(this.matched)
+    this.filterMatrix()
+    this.offerFocus()
     this.renderList()
+  }
+
+  /** What the search found can be taken as the selection and looked at alone. */
+  offerFocus() {
+    let button = this.f.box.querySelector(".pf-find-focus")
+    if (!button) {
+      button = Object.assign(document.createElement("button"), { type: "button", className: "pf-fchip pf-find-focus" })
+      button.addEventListener("click", () => {
+        this.selected = new Set(this.matched)
+        this.clearFind()
+        this.markSelected()
+        this.setView("focus")
+      })
+      this.f.box.querySelector(".pf-chips").append(button)
+    }
+    button.hidden = !this.matched?.size
+    button.textContent = `Focus on ${this.matched?.size === 1 ? "this match" : `these ${this.matched?.size ?? 0}`}`
   }
 
   clearFind() {
@@ -654,8 +1010,14 @@ class StudyMap {
 
   pick(id) {
     this.closeList()
+    this.locate(id)
+  }
+
+  /** Selects a card and brings it into view, in whatever view is open. */
+  locate(id) {
     this.pin(id)
-    this.centreOn(id)
+    if (this.mode === "matrix") this.matrix.querySelector(`tr[data-row="${CSS.escape(id)}"], thead th[data-of="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center", inline: "center" })
+    else if (this.mode === "all") this.centreOn(id)
     this.ping(id)
   }
 
@@ -709,7 +1071,7 @@ class StudyMap {
           this.mini?.frame()
           this.save()
         }
-      } else if (!d.n && this.pinned) this.pin(undefined)
+      } else if (!d.n && this.selected.size && this.mode !== "focus") this.pin(undefined)
     }
     svg.addEventListener("pointerup", end)
     svg.addEventListener("pointercancel", end)
@@ -784,22 +1146,24 @@ class StudyMap {
     root.querySelector(".pf-map-side")?.addEventListener("click", (e) => {
       const t = e.target instanceof Element ? e.target : undefined
       const locate = t?.closest("[data-focus]")
-      if (locate) {
-        const id = locate.dataset.focus
-        this.pin(id)
-        this.centreOn(id)
-        this.ping(id)
-      }
+      if (locate) this.locate(locate.dataset.focus)
       const toggle = t?.closest(".pf-side-toggle")
       if (toggle) {
         this.collapse(toggle.getAttribute("aria-expanded") === "true")
+        this.refresh()
       }
     })
-    this.save()
   }
 }
 
 const LIST_MAX = 8
+const CHIPS_MAX = 8
+// Free room kept round the cards when a view is fitted.
+const PAD = 16
+const PHONE_ZOOM = 0.6
+const HEAD_TOP = 18
+// Cards of a view arrive column after column, left to right.
+const COLUMN_ORDER = ["source", "innovation", "hypothesis", "question", "dataset", "product", "section", "paper", "paper_section", "poster"]
 const FILTERS = {
   gaps: (i) => i.gaps.length > 0,
   stale: (i) => Boolean(i.stale),
@@ -923,6 +1287,13 @@ class Minimap {
     const r = this.rects.get(n.id)
     r?.setAttribute("x", n.x)
     r?.setAttribute("y", n.y)
+    r?.setAttribute("width", n.w)
+    r?.setAttribute("height", n.h)
+  }
+
+  /** Only the cards of the view. */
+  shown() {
+    for (const n of this.map.nodes.values()) this.rects.get(n.id)?.classList.toggle("pf-gone", Boolean(n.gone))
   }
 
   update() {
@@ -932,6 +1303,9 @@ class Minimap {
     this.view.setAttribute("y", -ty / k)
     this.view.setAttribute("width", c.width / k)
     this.view.setAttribute("height", c.height / k)
+    // When every card of the view is on screen there is nothing to find one's way to.
+    const b = this.map.bounds()
+    this.el.hidden = b.x0 * k + tx >= 0 && b.y0 * k + ty >= 0 && b.x1 * k + tx <= c.width && b.y1 * k + ty <= c.height
   }
 
   /** While a search is on, the cards that do not match fade here too. */
