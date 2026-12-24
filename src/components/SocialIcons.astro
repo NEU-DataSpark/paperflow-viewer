@@ -1,0 +1,47 @@
+---
+// The key documents of the study in the header (and in the mobile menu), in place of Starlight's social links, which this site has none of.
+// The links are made with the pages (src/study/output-pages.ts) and carried by the outputs page, so they follow the study. A state without a study has none.
+import { getEntry } from "astro:content"
+
+const links = (await getEntry("docs", "outputs"))?.data.pfLinks ?? []
+---
+
+{
+  links.length > 0 && (
+    <nav class="pf-doclinks" aria-label="Key documents">
+      {links.map(({ label, href, title, newTab }) => (
+        <a {href} {title} target={newTab ? "_blank" : undefined} rel={newTab ? "noopener" : undefined} aria-current={href === Astro.url.pathname ? "page" : undefined}>
+          {label}
+        </a>
+      ))}
+    </nav>
+  )
+}
+
+<style>
+  .pf-doclinks {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 1rem;
+    font-size: var(--sl-text-sm);
+    white-space: nowrap;
+  }
+  a {
+    color: var(--sl-color-gray-2);
+    text-decoration: none;
+  }
+  a:hover,
+  a[aria-current="page"] {
+    color: var(--sl-color-text-accent);
+  }
+  a[aria-current="page"] {
+    font-weight: 600;
+  }
+  /* In the header between the mobile layout and a wide screen only the way to all documents stays, so search keeps its room. */
+  @media (min-width: 50rem) and (max-width: 71.99rem) {
+    a:not(:last-child) {
+      display: none;
+    }
+  }
+</style>

@@ -9,13 +9,58 @@ import { renderBlocks } from "../src/render/blocks.ts"
 import { fixture } from "./helpers.mjs"
 
 // Starlight refuses a sidebar entry that has no page, so these slugs must exist in every state.
-const FIXED = ["index", "overview", "team", "schedule", "verdicts", "report", "presentation", "papers/index", ...SECTIONS.map((s) => `${s.dir}/index`)]
+const FIXED = ["index", "overview", "team", "schedule", "verdicts", "report", "presentation", "outputs", "papers/index", ...SECTIONS.map((s) => `${s.dir}/index`)]
 
 await test("every state has the pages the sidebar links to", async () => {
   for (const state of [{ state: "empty", message: "none" }, { state: "error", message: "broken" }, await loadStudy(fixture())]) {
     const ids = (await buildPages(state)).map((p) => p.id)
     for (const id of FIXED) assert.ok(ids.includes(id), `${state.state}: missing ${id}`)
   }
+})
+
+await test("the outputs page lists each document with its state, and the header links to them", async () => {
+  const state = await loadStudy(fixture({ paper: true, poster: true }))
+  const outputs = async () => (await buildPages(state, "/base/")).find((p) => p.id === "outputs")
+  const [model] = state.model.papers
+
+  model.pdf = { file: "/tmp/x.pdf", version: "abc", notes: [] }
+  const page = await outputs()
+  assert.match(page.body, /## Papers/)
+  assert.match(page.body, /href="\/base\/papers\/demo-paper\/read\/">Read<\/a>/)
+  assert.match(page.body, /href="\/base\/papers\/demo-paper\/paper\.pdf\?v=abc" download="demo-paper\.pdf"/)
+  assert.match(page.body, /href="\/base\/posters\/roadshow\/sheet\/"/)
+  assert.deepEqual(
+    page.links.map((l) => [l.label, l.href]),
+    [
+      ["Paper PDF", "/base/papers/demo-paper/paper.pdf?v=abc"],
+      ["Poster", "/base/posters/roadshow/sheet/"],
+      ["Report", "/base/report/"],
+      ["Presentation", "/base/presentation/"],
+      ["Outputs", "/base/outputs/"],
+    ],
+  )
+
+  // Without a PDF the page says why, and the header leads to the full text instead.
+  model.pdf = { reason: "a | <b>\nreview" }
+  const without = await outputs()
+  assert.match(without.body, /No PDF yet: a &#124; &lt;b&gt; review/)
+  assert.deepEqual([without.links[0].label, without.links[0].href], ["Paper", "/base/papers/demo-paper/read/"])
+
+  // Several papers are linked to their table.
+  state.model.papers.push({ ...model, slug: "second" })
+  assert.deepEqual([(await outputs()).links[0].label, (await outputs()).links[0].href], ["Papers", "/base/outputs/#papers"])
+})
+
+await test("a study without papers or posters says so, and a state without a study has no header links", async () => {
+  const page = (await buildPages(await loadStudy(fixture()))).find((p) => p.id === "outputs")
+  assert.match(page.body, /No paper has been read yet/)
+  assert.match(page.body, /No poster has been read yet/)
+  assert.deepEqual(
+    page.links.map((l) => l.label),
+    ["Report", "Presentation", "Outputs"],
+  )
+  const empty = (await buildPages({ state: "empty", message: "none" })).find((p) => p.id === "outputs")
+  assert.equal(empty.links, undefined)
 })
 
 await test("each object of the study gets a page in its section", async () => {
@@ -67,7 +112,7 @@ await test("the home page is the map, drawn from the records, with a link on eve
     assert.ok(page.body.includes(`href="${href}"`), href)
   assert.match(page.body, /data-from="S-001" data-to="H-001"/)
   assert.match(page.body, /data-from="H-001" data-to="Q-001"/)
-  assert.match(page.body, /data-from="Q-002" data-to="P-001" data-rel="answers"/)
+  assert.ok(!page.body.includes('data-from="Q-002" data-to="P-001"'), "the data already leads from the question to the product")
   assert.ok(!/\n\s*\n/.test(page.body), "a blank line would end the HTML block")
 })
 
@@ -522,4 +567,27 @@ await test("the verdicts page marks a verdict that cites a retired product and t
   assert.match(after, /<div class="pf-note pf-note-danger"><strong>1 verdict no longer stands\.<\/strong> <a[^>]*data-id="H-001"[^>]*>H-001<\/a> cites a retired product\./)
   assert.match(after, /pf-supported">supported<\/span> <span class="pf-badge pf-judge-again">judge again<\/span>/)
   assert.match(after, /data-id="P-001"[^>]*>P-001<\/a> <span class="pf-badge pf-retired">retired<\/span>/)
+})
+
+await test("an innovation has a page of its own, stands on its hypothesis and on the map, and a waiver is shown", async () => {
+  const study = fixture({ innovation: true })
+  const pages = await buildPages(await loadStudy(study), "/", "2026-12-21")
+  const page = (id) => pages.find((p) => p.id === id)?.body ?? ""
+  assert.match(page("innovations/i-001"), /Nobody has counted the failures/)
+  assert.match(page("innovations/i-001"), /## Prior work[\s\S]*Counts where it fails/)
+  assert.match(page("innovations/i-001"), /## Searches[\s\S]*OpenAlex/)
+  assert.match(page("innovations/index"), /I-001/)
+  assert.match(page("hypotheses/h-001"), /## What is new[\s\S]*innovations\/i-001/)
+  assert.match(page("hypotheses/h-002"), /Researched without an established innovation[\s\S]*A replication\./)
+  assert.match(page("index"), /INNOVATIONS/)
+  assert.match(page("index"), /data-from="S-001" data-to="I-001"/)
+  assert.match(page("index"), /data-from="I-001" data-to="H-001"/)
+})
+
+await test("a study without innovations keeps its six columns and shows nothing about them", async () => {
+  const pages = await buildPages(await loadStudy(fixture()), "/", "2026-12-21")
+  const page = (id) => pages.find((p) => p.id === id)?.body ?? ""
+  assert.doesNotMatch(page("index"), /INNOVATIONS|Innovation ·/)
+  assert.doesNotMatch(page("hypotheses/h-001"), /What is new/)
+  assert.match(page("innovations/index"), /No innovations yet/)
 })

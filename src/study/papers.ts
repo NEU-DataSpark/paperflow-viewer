@@ -56,7 +56,7 @@ const blocksOf = (value: unknown): PaperBlock[] =>
   )
 
 /** A path as the file system knows it, so a link or a different spelling of the same folder still matches. */
-function real(path: string): string {
+export function real(path: string): string {
   try {
     return realpathSync(path)
   } catch {

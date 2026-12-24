@@ -48,7 +48,7 @@ const where = (ctx: Context, paper: PaperModel, s: PaperSection) =>
       ? `Its own text, replacing ${s.from ? ref(ctx, paper, s.from) : "a report section"}`
       : `${s.from ? ref(ctx, paper, s.from) : "A report section"}, as it is`
 
-function paperStatus(paper: PaperModel) {
+export function paperStatus(paper: PaperModel) {
   const errors = paper.issues.filter((i) => i.severity === "error").length
   const pending = paper.reviews.filter((r) => r.disposition === "pending").length
   return { errors, warnings: paper.issues.length - errors, pending }
@@ -130,7 +130,7 @@ async function sectionPage(ctx: Context, paper: PaperModel, s: PaperSection, ord
 }
 
 /** Where the PDF of a paper is served. The query changes with the document, so a browser does not show the one it has kept. */
-const pdfUrl = (ctx: Context, paper: PaperModel, version: string) => `${ctx.url("")}${path(paper)}/paper.pdf?v=${version}`
+export const pdfUrl = (ctx: Context, paper: PaperModel, version: string) => `${ctx.url("")}${path(paper)}/paper.pdf?v=${version}`
 
 /** The typeset PDF on the overview: a preview and a download, or why there is none. */
 function pdfSection(ctx: Context, paper: PaperModel): string[] {

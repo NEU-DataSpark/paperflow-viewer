@@ -266,18 +266,18 @@
 .pf-map-svg .pf-edge-answers {
   stroke-dasharray: 7 5;
 }
-/* A paper draws on the study; it is not a step of its lineage. The lines to what a section answers and uses stay hidden until one end is lit, so a paper does not cross the whole map. */
-.pf-map-svg .pf-edge-paper {
+/* A paper or a poster draws on the study; it is not a step of its lineage. The lines to what it draws on stay hidden until one end is lit, so a document does not cross the whole map. */
+.pf-map-svg :is(.pf-edge-paper, .pf-edge-poster) {
   stroke-dasharray: 2 6;
   stroke-linecap: round;
 }
-.pf-map-svg .pf-edge-paper:not(.pf-hot) {
+.pf-map-svg :is(.pf-edge-paper, .pf-edge-poster):not(.pf-hot) {
   visibility: hidden;
 }
-.pf-map-svg .pf-edge-paper.pf-hot {
+.pf-map-svg :is(.pf-edge-paper, .pf-edge-poster).pf-hot {
   stroke-dasharray: 2 6;
 }
-/* The block of a paper: a frame around its card and its sections, which are drawn like a document, with a bar on the left and square corners. */
+/* The block of a paper or a poster: a frame around its cards, which are drawn like a document, with a bar on the left and square corners. */
 .pf-map-svg .pf-dock > rect {
   fill: var(--sl-color-bg-nav);
   fill-opacity: 0.55;
@@ -290,7 +290,7 @@
   fill: var(--pf-hot);
   pointer-events: none;
 }
-.pf-map-svg .pf-node.pf-k-paper > rect:first-of-type {
+.pf-map-svg .pf-node:is(.pf-k-paper, .pf-k-poster) > rect:first-of-type {
   stroke-width: 2;
 }
 .pf-map-svg.pf-intro .pf-dock {

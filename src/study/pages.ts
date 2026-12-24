@@ -4,12 +4,13 @@ import { extname, posix } from "node:path"
 
 import { chartCard, chartFigure, productChartData } from "../derive/charts.ts"
 import { graphData, type GraphData, type GraphNode } from "../derive/graph.ts"
-import { drawMap, gapLabel, mapLegend, STAGES, stageName } from "../derive/map.ts"
+import { drawMap, gapLabel, mapLegend, STAGES, stageName, stagesOf } from "../derive/map.ts"
 import { checkText, gauge, observe, whereText, type Observation } from "../derive/rules.ts"
 import { dateState, localDate, timeline } from "../derive/schedule.ts"
 import { themeHue } from "../derive/theme.ts"
 import { cell, esc, formatValue, parseCsv } from "./format.ts"
 import { isRetired, linkRefs, linkTargets, type Ref } from "./metamodel.ts"
+import { outputsPage } from "./output-pages.ts"
 import { posterPages } from "./poster-pages.ts"
 import { paperPages } from "./paper-pages.ts"
 import { insideStudy } from "./load.ts"
@@ -22,6 +23,7 @@ import type {
   Obj,
   ProductData,
   ProductEnvelope,
+  InnovationData,
   QuestionData,
   RuleData,
   RuleTest,
@@ -33,6 +35,14 @@ import type {
 } from "./types.ts"
 
 // Turns what a study records into the pages of the site: Markdown with a little inline HTML. The pages arrange; they never judge or compute.
+
+/** A document the header links to. `href` already carries the base path. */
+export interface HeaderLink {
+  label: string
+  href: string
+  title?: string
+  newTab?: boolean
+}
 
 export interface Page {
   /** Slug below the site root, for example `data/d-001`. */
@@ -51,12 +61,15 @@ export interface Page {
   poster?: PosterModel
   /** The overview page of a paper carries its PDF, for the route that serves it (src/pages/papers/[paper]/paper.pdf.ts). */
   pdf?: { slug: string; file: string }
+  /** The outputs page carries the links of the header (src/components/SocialIcons.astro). */
+  links?: HeaderLink[]
 }
 
 /** The sections of the sidebar, in order, and the folder each one lives in. */
 export const SECTIONS = [
   { dir: "sources", label: "Sources", kind: "source" },
   { dir: "hypotheses", label: "Hypotheses", kind: "hypothesis" },
+  { dir: "innovations", label: "Innovations", kind: "innovation" },
   { dir: "questions", label: "Questions", kind: "question" },
   { dir: "data", label: "Data", kind: "dataset" },
   { dir: "rules", label: "Rules", kind: "rule" },
@@ -191,6 +204,13 @@ export class Context {
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   }
 
+  /** The innovations of a hypothesis that are still claimed, by ID. */
+  innovationsOf(hypothesis: string): Obj<InnovationData>[] {
+    return this.of<InnovationData>("innovation")
+      .filter((i) => linkTargets(i, "innovation-of").includes(hypothesis) && !isRetired(i))
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  }
+
   /** The products that answer a question. */
   answeredBy(question: string): Obj<ProductData>[] {
     return this.of<ProductData>("product").filter((p) => answersOf(p).includes(question))
@@ -222,6 +242,8 @@ export class Context {
         href: (kind, id) => (kind === "section" ? `${this.url("report")}#${slug(id)}` : this.url(pageId(kind as Kind, id))),
         papers: model.papers,
         paperHref: (paper, section) => this.url(`papers/${paper.slug}${section ? `/${slug(section)}` : ""}`),
+        posters: model.posters,
+        posterHref: (poster) => this.url(`posters/${slug(poster.slug)}`),
       })
     }
     return this.graphCache
@@ -236,7 +258,7 @@ export class Context {
 
 // --- Record head ----------------------------------------------------------------------------------------------------------------------------
 
-const KIND_LABEL: Partial<Record<Kind, string>> = { source: "Source", hypothesis: "Hypothesis", question: "Question", dataset: "Dataset", rule: "Rule", product: "Product" }
+const KIND_LABEL: Partial<Record<Kind, string>> = { source: "Source", hypothesis: "Hypothesis", innovation: "Innovation", question: "Question", dataset: "Dataset", rule: "Rule", product: "Product" }
 
 interface Head {
   /** Status badges, already HTML. */
@@ -246,17 +268,18 @@ interface Head {
   /** The recorded verdict of a hypothesis: it tints the head as it tints the card on the map. */
   verdict?: string
   /** The stage of a hypothesis, as `paperflow status` reports it. */
-  stage?: { key: string; skill: string; reason: string }
+  stage?: { key: string; skill: string; reason: string; innovation?: boolean }
 }
 
-/** The stage track of a hypothesis: the seven steps of the research cycle, done, current and ahead, as on its card on the map. */
-export function stageTrack(key: string): string {
-  const current = STAGES.findIndex((s) => s.key === key)
-  const items = STAGES.map((s, i) => {
+/** The stage track of a hypothesis: the steps of the research cycle, done, current and ahead, as on its card on the map. */
+export function stageTrack(key: string, innovation = false): string {
+  const steps = stagesOf(innovation)
+  const current = steps.findIndex((s) => s.key === key)
+  const items = steps.map((s, i) => {
     const state = key === "done" || i < current ? "done" : i === current ? "now" : "ahead"
     return `<li class="pf-seg pf-seg-${state}"${state === "now" ? ' aria-current="step"' : ""}>${esc(s.label)}</li>`
   })
-  return `<ol class="pf-track" aria-label="Stage ${esc(stageName(key))}${current >= 0 ? `, step ${current + 1} of ${STAGES.length}` : ""}">${items.join("")}</ol>`
+  return `<ol class="pf-track" aria-label="Stage ${esc(stageName(key))}${current >= 0 ? `, step ${current + 1} of ${steps.length}` : ""}">${items.join("")}</ol>`
 }
 
 /**
@@ -277,7 +300,7 @@ export function recordHead(ctx: Context, kind: Kind, id: string, head: Head): st
   const out: string[] = [`<div ${attrs.join(" ")}>`]
   out.push(`<div class="pf-head-top"><span class="pf-head-kind">${esc(KIND_LABEL[kind] ?? kind)}</span>${head.badges.filter(Boolean).join(" ")}</div>`)
   if (head.stage) {
-    out.push(stageTrack(head.stage.key))
+    out.push(stageTrack(head.stage.key, head.stage.innovation))
     const skill = head.stage.key === "done" || head.stage.skill === "none" ? "" : `<code>${esc(head.stage.skill)}</code> `
     out.push(`<p class="pf-head-next"><span class="pf-head-label">${head.stage.key === "done" ? "Done" : "Next"}</span> ${skill}${esc(head.stage.reason)}</p>`)
   }
@@ -305,6 +328,7 @@ function messagePage(title: string, kind: "caution" | "danger", message: string)
     { id: "schedule", title: "Schedule", order: 0, body: waiting },
     ...SECTIONS.map((s): Page => ({ id: `${s.dir}/index`, title: s.label, label: `All ${s.label.toLowerCase()}`, order: 0, body: waiting })),
     { id: "verdicts", title: "Verdicts", order: 0, body: waiting },
+    { id: "outputs", title: "Outputs", label: "All outputs", order: 0, body: waiting },
     { id: "report", title: "Report", order: 0, body: waiting },
     { id: "presentation", title: "Presentation", order: 0, body: waiting },
     { id: "papers/index", title: "Papers", label: "All papers", order: 0, body: waiting },
@@ -326,6 +350,7 @@ function overview(ctx: Context): Page {
   const index: [Kind, number, string, string, string][] = [
     ["source", ctx.of("source").length, "source", "sources", "sources"],
     ["hypothesis", hypotheses.length, "hypothesis", "hypotheses", "hypotheses"],
+    ...(ctx.of("innovation").length > 0 ? [["innovation", ctx.of("innovation").length, "innovation", "innovations", "innovations"] as [Kind, number, string, string, string]] : []),
     ["question", ctx.of("question").length, "question", "questions", "questions"],
     ["dataset", ctx.of("dataset").length, "dataset", "datasets", "data"],
     ["rule", ctx.of("rule").length, "rule", "rules", "rules"],
@@ -454,6 +479,10 @@ function mapPage(ctx: Context): Page {
     return `<li><button type="button" class="pf-locate" data-focus="${esc(n.id)}"><span class="pf-li-id">${esc(n.tag ?? n.id)}</span> ${one(n.title)}</button>${nodeLink(n)}<div class="pf-li-why">${one(state.join(" · "))}</div></li>`
   }
 
+  const posters = data.nodes.filter((n) => n.column === "poster")
+  const posterItem = (n: GraphNode) =>
+    `<li><button type="button" class="pf-locate" data-focus="${esc(n.id)}"><span class="pf-li-id">${esc(n.tag ?? n.id)}</span> ${one(n.title)}</button>${nodeLink(n)}<div class="pf-li-why">${one(n.info ?? "")}</div></li>`
+
   const html = [
     `<div class="pf-map" data-study="${esc(model.info.name)}">`,
     `<h1 class="pf-sr">${one(model.info.title)}</h1>`,
@@ -473,10 +502,15 @@ function mapPage(ctx: Context): Page {
     ...stages.map((g) => group(g.st.label, g.items, g.st.key !== "done")),
     ...(unreported.length > 0 ? [group("Stage not reported", unreported, true)] : []),
     ...(papers.length > 0 ? [`<details class="pf-group" open><summary>Papers <span class="pf-count">${papers.length}</span></summary><ul>${papers.map(paperItem).join("")}</ul></details>`] : []),
+    ...(posters.length > 0 ? [`<details class="pf-group" open><summary>Posters <span class="pf-count">${posters.length}</span></summary><ul>${posters.map(posterItem).join("")}</ul></details>`] : []),
     gapItems.length > 0
       ? `<details class="pf-group" open><summary>Gaps <span class="pf-count">${gapItems.length}</span></summary><ul>${gapItems.join("")}</ul></details>`
       : `<p class="pf-aside">No gaps are recorded.</p>`,
-    `<details class="pf-group"><summary>Key</summary>${mapLegend(papers.length > 0)}</details>`,
+    `<details class="pf-group"><summary>Key</summary>${mapLegend(
+      papers.length > 0,
+      posters.length > 0,
+      data.nodes.some((n) => n.column === "innovation"),
+    )}</details>`,
     `</div>`,
     `</aside>`,
     `</div>`,
@@ -642,6 +676,28 @@ async function hypothesisPage(ctx: Context, o: Obj<HypothesisData>): Promise<Pag
       )
   } else out.push(`${badge("untested")} No verdict is recorded.`, "")
 
+  const innovations = ctx.innovationsOf(o.id)
+  const waiver = h.innovation_waiver
+  if (innovations.length > 0 || waiver || ctx.node(o.id)?.stage?.key === "innovation") {
+    out.push("## What is new", "")
+    if (waiver) out.push(note("caution", "Researched without an established innovation.", `Waived by ${esc(waiver.by)} on ${esc(waiver.date)}: ${esc(waiver.reason)}`), "")
+    if (innovations.length > 0)
+      out.push(
+        table(
+          ["Innovation", "What is new", "Type", "Prior work", "Assessed"],
+          innovations.map((i) => [
+            `${ctx.link(i.id)} ${cell(i.data.title)}`,
+            cell(i.data.statement || "-"),
+            cell(i.data.type ?? "-"),
+            ctx.links(linkTargets(i, "prior-work")),
+            badge(i.data.assessment?.result ?? "not assessed"),
+          ]),
+        ),
+        "",
+      )
+    else out.push("_No innovation is recorded._", "")
+  }
+
   out.push("## Questions", "")
   const questions = ctx.questionsOf(o.id)
   if (questions.length > 0)
@@ -685,6 +741,59 @@ async function hypothesisPage(ctx: Context, o: Obj<HypothesisData>): Promise<Pag
       "",
     )
   return { id: pageId("hypothesis", o.id), title: `${o.id} ${h.title}`, label: `${o.id} ${clip(h.title, 60)}`, order: 0, body: out.join("\n") }
+}
+
+// --- Innovations ----------------------------------------------------------------------------------------------------------------------------
+
+function innovationPage(ctx: Context, o: Obj<InnovationData>): Page {
+  const i = o.data
+  const out: string[] = []
+  const parent = linkTargets(o, "innovation-of")[0]
+  const assessment = i.assessment
+  out.push(
+    recordHead(ctx, "innovation", o.id, {
+      badges: [badge(i.status ?? "active"), badge(i.type), badge(assessment?.result ?? "not assessed")],
+      facts: [
+        ["New in", parent ? ctx.link(parent) : undefined],
+        ["Drafted by", i.drafted_by ? `${esc(i.drafted_by)}${i.drafted_at ? ` on ${esc(i.drafted_at)}` : ""}` : undefined],
+        ["Superseded by", i.superseded_by ? ctx.link(i.superseded_by) : undefined],
+      ],
+    }),
+    "",
+  )
+  if (i.statement) out.push(`**${esc(i.statement)}**`, "")
+
+  out.push("## Has it been done?", "")
+  if (assessment)
+    out.push(
+      `${badge(assessment.result)} judged by ${esc(assessment.by ?? "unknown")}${assessment.date ? ` on ${esc(assessment.date)}` : ""}`,
+      "",
+      ...(assessment.reasons ? [`> ${esc(assessment.reasons)}`, ""] : []),
+    )
+  else out.push("_Nobody has judged it yet._", "")
+
+  out.push("## Prior work", "")
+  if ((i.prior_work ?? []).length === 0) out.push("_No prior work is named._", "")
+  else
+    out.push(
+      table(
+        ["Source", "What it did", "What this does beyond it"],
+        (i.prior_work ?? []).map((p) => [ctx.link(p.source), cell(p.done || "-"), cell(p.difference || "-")]),
+      ),
+      "",
+    )
+
+  out.push("## Searches", "")
+  if ((i.search ?? []).length === 0) out.push("_No search is recorded._", "")
+  else
+    out.push(
+      table(
+        ["Where", "Query", "Date", "By", "Result"],
+        (i.search ?? []).map((s) => [cell(s.where), cell(s.query), cell(s.date ?? "-"), cell(s.by ?? "-"), cell(s.result ?? "-")]),
+      ),
+      "",
+    )
+  return { id: pageId("innovation", o.id), title: `${o.id} ${i.title}`, label: `${o.id} ${clip(i.title, 60)}`, order: 0, body: out.join("\n") }
 }
 
 // --- Questions ------------------------------------------------------------------------------------------------------------------------------
@@ -1268,7 +1377,7 @@ async function presentationPage(ctx: Context): Promise<Page> {
   ]
   if (model.info.purpose) out.push(`**${esc(model.info.purpose)}**`, "")
   out.push(
-    `<p class="pf-counts">Study <code>${esc(model.info.name)}</code>${model.info.language ? `, language <code>${esc(model.info.language)}</code>` : ""}: ${count(ctx.of("source").length, "source")}, ${count(hypotheses.length, "hypothesis", "hypotheses")}, ${count(ctx.of("question").length, "question")}, ${count(ctx.of("dataset").length, "dataset")}, ${count(ctx.of("rule").length, "rule")}, ${count(products.length, "product")}, ${count(sections.length, "report section")}. The <a href="${esc(ctx.url(""))}">map</a> draws how they relate.</p>`,
+    `<p class="pf-counts">Study <code>${esc(model.info.name)}</code>${model.info.language ? `, language <code>${esc(model.info.language)}</code>` : ""}: ${count(ctx.of("source").length, "source")}, ${count(hypotheses.length, "hypothesis", "hypotheses")}, ${ctx.of("innovation").length > 0 ? `${count(ctx.of("innovation").length, "innovation")}, ` : ""}${count(ctx.of("question").length, "question")}, ${count(ctx.of("dataset").length, "dataset")}, ${count(ctx.of("rule").length, "rule")}, ${count(products.length, "product")}, ${count(sections.length, "report section")}. The <a href="${esc(ctx.url(""))}">map</a> draws how they relate.</p>`,
     "",
   )
 
@@ -1304,7 +1413,11 @@ async function presentationPage(ctx: Context): Promise<Page> {
     const questions = ctx.questionsOf(h.id)
     out.push(`### ${h.id} ${esc(h.data.title)}`, "")
     if (h.data.statement) out.push(esc(h.data.statement).replace(/\s+/g, " ").trim(), "")
+    const innovations = ctx.innovationsOf(h.id)
+    const waiver = h.data.innovation_waiver
     const facts = [
+      innovations.length > 0 ? `What is new: ${innovations.map((i) => `${ctx.link(i.id)} ${esc(i.data.title)}`).join(", ")}.` : "",
+      waiver ? `Researched without an established innovation: ${esc(waiver.reason).replace(/\s+/g, " ")}` : "",
       questions.length > 0 ? `Split into ${questions.map((q) => `${ctx.link(q.id)} ${esc(q.data.title)}`).join(", ")}.` : "Not split into questions yet.",
       rule ? `Decision rule v${rule.version ?? "?"}, ${rule.frozen_sha256 ? `frozen ${esc(rule.frozen_at ?? "")}`.trim() : "not frozen"}.` : "No decision rule yet.",
       linkTargets(h, "evidence").length > 0 ? `Evidence: ${ctx.links(linkTargets(h, "evidence"))}.` : "",
@@ -1551,6 +1664,7 @@ export async function buildPages(state: StudyState, base = "/", today = localDat
     const children: Page[] = []
     if (section.kind === "source") for (const o of sortById(ctx.of<SourceData>("source"))) children.push(sourcePage(ctx, o))
     if (section.kind === "hypothesis") for (const o of sortById(ctx.of<HypothesisData>("hypothesis"))) children.push(await hypothesisPage(ctx, o))
+    if (section.kind === "innovation") for (const o of sortById(ctx.of<InnovationData>("innovation"))) children.push(innovationPage(ctx, o))
     if (section.kind === "question") for (const o of sortById(ctx.of<QuestionData>("question"))) children.push(questionPage(ctx, o))
     if (section.kind === "dataset") for (const o of sortById(ctx.of<DatasetData>("dataset"))) children.push(await datasetPage(ctx, o))
     if (section.kind === "rule") for (const o of sortById(ctx.of<RuleData>("rule"))) children.push(rulePage(ctx, o))
@@ -1562,5 +1676,6 @@ export async function buildPages(state: StudyState, base = "/", today = localDat
   // After the report, which owns the table of numbers of the report: a paper keeps its own figures.
   pages.push(...(await paperPages(ctx)))
   pages.push(...posterPages(ctx))
+  pages.push(outputsPage(ctx))
   return pages
 }

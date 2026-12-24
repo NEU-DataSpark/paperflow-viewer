@@ -18,8 +18,13 @@ await test("a poster in posters/ is read through the CLI and gets its pages", as
   assert.equal(others.length, 0)
   assert.equal(poster.slug, "roadshow")
   assert.equal(poster.roots.length, 2)
+  assert.deepEqual(poster.mounted, ["demo"])
   assert.deepEqual(state.model.posterProblems, [])
   const pages = await buildPages(state, "/viewer/")
+  const map = pages.find((p) => p.id === "index").body
+  assert.match(map, /class="pf-node pf-k-poster[^"]*"[^>]*data-id="poster:roadshow"[^>]*href="\/viewer\/posters\/roadshow\/"/)
+  assert.match(map, /class="pf-edge pf-edge-poster" data-from="[^"]+" data-to="poster:roadshow"/)
+  assert.match(map, /<summary>Posters <span class="pf-count">1<\/span>/)
   assert.match(pages.find((p) => p.id === "posters/index").body, /\[roadshow\]\(\/viewer\/posters\/roadshow/)
   const page = pages.find((p) => p.id === "posters/roadshow/index")
   assert.equal(page.poster, poster)

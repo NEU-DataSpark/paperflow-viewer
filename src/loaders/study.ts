@@ -56,6 +56,7 @@ export function studyLoader(options: StudyLoaderOptions): Loader {
               tableOfContents: page.template === "splash" ? false : undefined,
               template: page.template,
               ...(page.pdf ? { pfPdf: page.pdf } : {}),
+              ...(page.links ? { pfLinks: page.links } : {}),
               ...(sheet && page.poster ? { pfSheet: { slug: slug(page.poster.slug), title: page.title, lang: page.poster.status.poster.language ?? "en", page: sheet.page, html: sheet.html } } : {}),
             },
           })
