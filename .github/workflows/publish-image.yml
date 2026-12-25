@@ -15,7 +15,7 @@ on:
 
 env:
   IMAGE: ghcr.io/paperflow-org/paperflow-viewer
-  PAPERFLOW_REF: f924defaabfe39d89696071abbbc35bc8399332d
+  PAPERFLOW_REF: 209205a4ba8656bbcd38e2c7de12cc9263a5afb0
 
 permissions:
   contents: read
@@ -62,6 +62,8 @@ jobs:
         with:
           repository: paperflow-org/paperflow-demo
           path: demo-study
+          # The demo's paper snapshots record the commits they were taken at, which a shallow clone does not have.
+          fetch-depth: 0
       - run: scripts/smoke-image.sh paperflow-viewer:smoke demo-study
       - uses: docker/build-push-action@v7
         with:
