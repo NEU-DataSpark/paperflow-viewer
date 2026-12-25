@@ -75,14 +75,8 @@ interface Product {
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 const IMAGE = new Set([".png", ".jpg", ".jpeg", ".gif", ".svg"])
 
-/** `PS-2.1` as numbers, `[2, 1]`, for the order of the outline. */
+/** `PS-2.1` as numbers, `[2, 1]`: its length is the depth of the heading. */
 const parts = (id: string) => id.replace(/^\D+/, "").split(".").map(Number)
-function byOutline(a: string, b: string): number {
-  const x = parts(a)
-  const y = parts(b)
-  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? -1) !== (y[i] ?? -1)) return (x[i] ?? -1) - (y[i] ?? -1)
-  return 0
-}
 
 /** The label of a section heading, `<ps-2-1>`. */
 const sectionLabel = (id: string) => `<${id.toLowerCase().replace(/[^a-z0-9]+/g, "-")}>`
@@ -213,10 +207,10 @@ export function typesetPaper(paperDir: string, index: PaperIndex, options: Types
     if (!products.has(ref)) notes.push(`${id}: ${ref} is not in the export index.`)
     else body.push(block.as === "chart" || block.as === "image" ? imageFigure(ref, block.chart) : dataFigure(ref))
   }
-  const sections = [...index.sections].sort((a, b) => byOutline(a.id, b.id))
   // An abstract is not a numbered section: it goes under the title block, as one paragraph block.
   const abstract: string[] = []
-  for (const s of sections) {
+  // The index lists the sections in the order of the outline, which is not the order of their IDs.
+  for (const s of index.sections) {
     const depth = parts(s.id).length
     const isAbstract = s.kind === "abstract" && depth === 1
     const sectionNotes: string[] = []

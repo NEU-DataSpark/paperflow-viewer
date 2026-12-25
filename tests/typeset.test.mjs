@@ -224,7 +224,8 @@ test("typesetPaper writes the sections in outline order with numbers and citatio
   const { paper, index } = paperFixture()
   const out = typesetPaper(paper, index, { authors: ["Ada Lovelace"] })
   const at = (text) => out.typ.indexOf(text)
-  assert.ok(at("[Introduction] <ps-1>") < at("[Results] <ps-2>") && at("[Results] <ps-2>") < at("#heading(level: 2)[Sub] <ps-2-1>") && at("<ps-2-1>") < at("[Tenth] <ps-10>"))
+  // PS-10 stands second in the outline, so it is set second.
+  assert.ok(at("[Introduction] <ps-1>") < at("[Tenth] <ps-10>") && at("[Tenth] <ps-10>") < at("[Results] <ps-2>") && at("[Results] <ps-2>") < at("#heading(level: 2)[Sub] <ps-2-1>"))
   assert.match(out.typ, /#set document\(title: "A demo paper", author: \("Ada Lovelace",\)\)/)
   assert.match(out.typ, /#set text\(size: 11pt, lang: "en"\)/)
   assert.match(out.typ, /#strong\[No counterexample in 2000 triples\.\]/)
